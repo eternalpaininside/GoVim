@@ -1,6 +1,9 @@
 local M = {}
 
 local config = require("go_tools.mockgen.config")
+local assertions = require(
+	"go_tools.mockgen.assertions"
+)
 
 local running = {}
 
@@ -278,34 +281,54 @@ function M.validate(options)
 	return true
 end
 
-function M.get_import_path(options)
+function M.get_import_path(options, callback)
 	local first = options.entries[1]
 
-	local result = vim.system({
-		"go",
-		"list",
-		"-f",
-		"{{.ImportPath}}",
-		".",
-	}, {
-		cwd = first.directory,
-		text = true,
-	}):wait()
+	local ok, err = pcall(function()
+		vim.system({
+			"go",
+			"list",
+			"-f",
+			"{{.ImportPath}}",
+			".",
+		}, {
+			cwd = first.directory,
+			text = true,
+		}, function(result)
+			vim.schedule(function()
+				if result.code ~= 0 then
+					callback(
+						nil,
+						result.stderr
+					)
 
-	if result.code ~= 0 then
-		return nil, result.stderr
+					return
+				end
+
+				local path = vim.trim(
+					result.stdout or ""
+				)
+
+				if path == "" then
+					callback(
+						nil,
+						"Cannot determine import path"
+					)
+
+					return
+				end
+
+				callback(path)
+			end)
+		end)
+	end)
+
+	if not ok then
+		callback(nil, tostring(err))
 	end
-
-	local path = vim.trim(result.stdout or "")
-
-	if path == "" then
-		return nil, "Cannot determine package import path"
-	end
-
-	return path
 end
 
-function M.build_command(options)
+function M.build_command(options, import_path)
 	local args = {
 		"mockgen",
 		"-package=" .. options.package,
@@ -316,8 +339,16 @@ function M.build_command(options)
 	local destination = M.resolve_destination(options)
 
 	local same_package =
-		vim.fs.dirname(destination) == normalize(first.directory)
+		vim.fs.dirname(destination)
+		== normalize(first.directory)
 		and options.package == first.package
+
+	if same_package then
+		table.insert(
+			args,
+			"-self_package=" .. import_path
+		)
+	end
 
 	if same_package then
 		local import_path, err = M.get_import_path(options)
@@ -569,54 +600,90 @@ function M.generate(options, callback)
 		end)
 	end
 
-	local args, command_error = M.build_command(options)
-
-	if not args then
-		finish(nil, command_error)
-		return
-	end
-
-	run_process(
-		args,
-		options.entries[1].directory,
-		function(process)
-			if process.code ~= 0 then
-				finish(nil, get_error(process))
-				return
-			end
-
-			if not process.stdout
-				or process.stdout == "" then
-				finish(nil, "mockgen returned empty output")
-				return
-			end
-
-			local file, open_error = io.open(
-				temporary,
-				"wb"
-			)
-
-			if not file then
-				finish(nil, tostring(open_error))
-				return
-			end
-
-			local written, write_error =
-				file:write(process.stdout)
-
-			local closed, close_error = file:close()
-
-			if not written or not closed then
-				finish(
-					nil,
-					tostring(write_error or close_error)
-				)
-				return
-			end
-
-			format()
+	M.get_import_path(options, function(import_path, err)
+		if not import_path then
+			finish(nil, err)
+			return
 		end
-	)
+
+		local args = M.build_command(
+			options,
+			import_path
+		)
+
+		run_process(
+			args,
+			options.entries[1].directory,
+			function(process)
+				if process.code ~= 0 then
+					finish(nil, get_error(process))
+					return
+				end
+
+				if not process.stdout
+					or process.stdout == "" then
+					finish(
+						nil,
+						"mockgen returned empty output"
+					)
+
+					return
+				end
+
+				local source = process.stdout
+
+				if options.interface_assertions then
+					local updated, assertion_error =
+						assertions.apply(
+							source,
+							options,
+							import_path
+						)
+
+					if not updated then
+						finish(
+							nil,
+							"Cannot generate assertions:\n"
+							.. tostring(assertion_error)
+						)
+
+						return
+					end
+
+					source = updated
+				end
+
+				local file, open_error = io.open(
+					temporary,
+					"wb"
+				)
+
+				if not file then
+					finish(nil, tostring(open_error))
+					return
+				end
+
+				local written, write_error =
+					file:write(source)
+
+				local closed, close_error =
+					file:close()
+
+				if not written or not closed then
+					finish(
+						nil,
+						tostring(
+							write_error or close_error
+						)
+					)
+
+					return
+				end
+
+				format()
+			end
+		)
+	end)
 end
 
 return M
