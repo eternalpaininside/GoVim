@@ -606,6 +606,12 @@ map("n", "<leader>vb", function()
 	require("coverage").compare()
 end, { desc = "Compare Coverage Snapshots" })
 
+map("n", "<leader>vC", function()
+	require("coverage.config_view").open()
+end, {
+	desc = "Coverage settings",
+})
+
 -- Coverage navigation
 
 map("n", "]u", function()

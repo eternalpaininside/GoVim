@@ -1,5 +1,6 @@
 local M = {}
 
+local config = require("coverage.config")
 local parser = require("coverage.parser")
 local history = require("coverage.history")
 local highlight = require("coverage.highlight")
@@ -8,6 +9,7 @@ highlight.setup()
 local state = {
 	projects = {},
 	running = {},
+	restored = {},
 }
 
 local function notify(message, level)
@@ -144,14 +146,72 @@ function M.run(scope, callback)
 		vim.fs.basename(vim.fn.tempname()) .. ".out"
 	)
 
+	local runner = config.runner
+
+	local valid_modes = {
+		set = true,
+		count = true,
+		atomic = true,
+	}
+
+	if not valid_modes[runner.covermode] then
+		notify(
+			"Invalid coverage mode",
+			vim.log.levels.ERROR
+		)
+
+		return
+	end
+
+	if runner.race and runner.covermode ~= "atomic" then
+		notify(
+			"Race detector requires atomic coverage mode",
+			vim.log.levels.ERROR
+		)
+
+		return
+	end
+
 	local args = {
 		"go",
 		"test",
 		"-count=1",
-		"-covermode=atomic",
+		"-covermode=" .. runner.covermode,
 		"-coverprofile=" .. profile,
-		target,
+		"-timeout=" .. runner.timeout,
 	}
+
+	if runner.race then
+		table.insert(args, "-race")
+	end
+
+	if runner.coverpkg then
+		table.insert(args, "-coverpkg=./...")
+	end
+
+	if runner.build_tags ~= "" then
+		table.insert(
+			args,
+			"-tags=" .. runner.build_tags
+		)
+	end
+
+	vim.list_extend(args, runner.extra_args)
+
+	table.insert(args, target)
+
+	if runner.autosave then
+		local ok, err = pcall(vim.cmd, "wall")
+
+		if not ok then
+			notify(
+				"Cannot save files:\n" .. tostring(err),
+				vim.log.levels.ERROR
+			)
+
+			return
+		end
+	end
 
 	vim.cmd("wall")
 	local started_at = os.time()
@@ -199,29 +259,31 @@ function M.run(scope, callback)
 
 			result.hashes = history.collect_hashes(result)
 
-			local report = require(
-				"coverage.statistics"
-			).build(result)
+			if config.history.auto_save then
+				local report = require(
+					"coverage.statistics"
+				).build(result)
 
-			local entry, save_error = history.save(
-				result,
-				report
-			)
-
-			if entry then
-				local temporary_profile = result.profile
-
-				result.profile = entry.profile
-				result.history_id = entry.id
-				result.history_directory = entry.directory
-
-				vim.fn.delete(temporary_profile)
-			else
-				notify(
-					"Cannot save coverage history:\n"
-					.. tostring(save_error),
-					vim.log.levels.WARN
+				local entry, save_error = history.save(
+					result,
+					report
 				)
+
+				if entry then
+					local temporary_profile = result.profile
+
+					result.profile = entry.profile
+					result.history_id = entry.id
+					result.history_directory = entry.directory
+
+					vim.fn.delete(temporary_profile)
+				else
+					notify(
+						"Cannot save coverage history:\n"
+						.. tostring(save_error),
+						vim.log.levels.WARN
+					)
+				end
 			end
 
 			local previous = state.projects[root]
@@ -698,5 +760,78 @@ function M.compare()
 		end)
 	end)
 end
+
+function M.auto_restore(root)
+    if not config.history.auto_restore then
+        return false
+    end
+
+    root = root or get_root()
+
+    if not root then
+        return false
+    end
+
+    if state.restored[root] then
+        return false
+    end
+
+    state.restored[root] = true
+
+    if state.projects[root] or state.running[root] then
+        return false
+    end
+
+    local entry = history.latest(
+        root,
+        "project"
+    )
+
+    if not entry then
+        return false
+    end
+
+    local result, err = history.load(entry)
+
+    if not result then
+        notify(
+            "Cannot restore coverage:\n"
+                .. tostring(err),
+            vim.log.levels.WARN
+        )
+
+        return false
+    end
+
+    state.projects[root] = result
+
+    highlight.refresh()
+
+    return true
+end
+
+config.subscribe(function(section, key)
+    if section ~= nil
+        and section ~= "history" then
+        return
+    end
+
+    if section == "history"
+        and key ~= "auto_restore" then
+        return
+    end
+
+    if not config.history.auto_restore then
+        return
+    end
+
+    local root = get_root()
+
+    if not root then
+        return
+    end
+
+    M.auto_restore(root)
+end)
 
 return M

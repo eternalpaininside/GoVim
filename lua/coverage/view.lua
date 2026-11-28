@@ -1,5 +1,6 @@
 local M = {}
 
+local config = require("coverage.config").statistics
 local namespace = vim.api.nvim_create_namespace(
 	"go_coverage_view"
 )
@@ -41,9 +42,9 @@ end
 local function coverage_color(stats)
 	if stats.statements == 0 then
 		return "muted"
-	elseif stats.percent >= 80 then
+	elseif stats.percent >= config.high_threshold then
 		return "green"
-	elseif stats.percent >= 50 then
+	elseif stats.percent >= config.medium_threshold then
 		return "yellow"
 	end
 
@@ -55,7 +56,10 @@ local function format_percent(stats)
 		return "N/A"
 	end
 
-	return string.format("%.1f%%", stats.percent)
+	return string.format(
+		"%." .. config.precision .. "f%%",
+		stats.percent
+	)
 end
 
 local function progress_bar(percent, width)
@@ -215,9 +219,9 @@ local function render(state)
 
 	local width = vim.api.nvim_win_get_width(win)
 	local compact = width < 100
+		or not config.show_progress_bar
 
 	local bar_width = compact and 0 or 14
-
 	local name_width = math.max(
 		12,
 		width - 49 - bar_width
@@ -287,13 +291,15 @@ local function render(state)
 		stats.uncovered
 	), "text")
 
-	add(
-		"  " .. progress_bar(
-			stats.percent,
-			math.min(50, width - 6)
-		),
-		coverage_color(stats)
-	)
+	if config.show_progress_bar then
+		add(
+			"  " .. progress_bar(
+				stats.percent,
+				math.min(50, width - 6)
+			),
+			coverage_color(stats)
+		)
+	end
 
 	if node.kind == "project" then
 		local counts = state.report.counts
@@ -712,8 +718,8 @@ function M.open(report)
 		node = report,
 		stack = {},
 
-		sort = "name",
-		filter = "all",
+		sort = config.default_sort,
+		filter = config.default_filter,
 
 		row_map = {},
 

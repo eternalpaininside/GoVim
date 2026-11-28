@@ -243,16 +243,43 @@ vim.api.nvim_create_autocmd({
 
 -- Allow Treesitter injections inside Go strings
 local function fix_go_highlights()
-    vim.api.nvim_set_hl(0, "@lsp.type.string.go", {
-        link = "NONE",
-    })
+	vim.api.nvim_set_hl(0, "@lsp.type.string.go", {
+		link = "NONE",
+	})
 end
 
 vim.api.nvim_create_autocmd({
-    "ColorScheme",
-    "LspAttach",
+	"ColorScheme",
+	"LspAttach",
 }, {
-    callback = fix_go_highlights,
+	callback = fix_go_highlights,
 })
 
 fix_go_highlights()
+
+local coverage_group =
+	vim.api.nvim_create_augroup(
+		"GoCoverageRestore",
+		{ clear = true }
+	)
+
+vim.api.nvim_create_autocmd("BufEnter", {
+	group = coverage_group,
+	pattern = "*.go",
+
+	callback = function(args)
+		local root = vim.fs.root(
+			args.buf,
+			"go.mod"
+		)
+
+		if not root then
+			return
+		end
+
+		root = vim.uv.fs_realpath(root)
+			or root
+
+		require("coverage").auto_restore(root)
+	end,
+})
