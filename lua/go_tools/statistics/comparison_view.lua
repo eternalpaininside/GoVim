@@ -10,78 +10,306 @@ local tabs = {
     "Languages",
 }
 
-local labels = {
-    files = "Files",
-    packages = "Packages",
-    directories = "Directories",
-    lines = "Total lines",
-    code = "Code lines",
-    comments = "Comment lines",
-    blank = "Blank lines",
-    functions = "Functions",
-    methods = "Methods",
-    structs = "Structs",
-    interfaces = "Interfaces",
-    types = "Other types",
-    constants = "Constants",
-    variables = "Variables",
-    tests = "Tests",
-    benchmarks = "Benchmarks",
-    fuzz_tests = "Fuzz tests",
-    complexity = "Total complexity",
-    average_complexity = "Average complexity",
-    max_complexity = "Maximum complexity",
-    function_lines = "Function lines",
-    average_function_length = "Average function length",
-    max_function_length = "Maximum function length",
-    comment_ratio = "Comment ratio (%)",
-    test_ratio = "Test-to-code ratio (%)",
-    test_code = "Test code",
-    production_code = "Production code",
-    size = "Source size (bytes)",
+local metrics = {
+    {
+        key = "code",
+        label = "Code lines",
+        description = "Source lines excluding comments and blanks",
+    },
+    {
+        key = "lines",
+        label = "Total lines",
+        description = "All physical lines",
+    },
+    {
+        key = "comments",
+        label = "Comment lines",
+        description = "Lines containing comments",
+    },
+    {
+        key = "blank",
+        label = "Blank lines",
+        description = "Empty and whitespace-only lines",
+    },
+    {
+        key = "functions",
+        label = "Functions",
+        description = "Declared Go functions",
+    },
+    {
+        key = "methods",
+        label = "Methods",
+        description = "Functions with receivers",
+    },
+    {
+        key = "structs",
+        label = "Structs",
+        description = "Declared structure types",
+    },
+    {
+        key = "interfaces",
+        label = "Interfaces",
+        description = "Declared interface types",
+    },
+    {
+        key = "complexity",
+        label = "Cyclomatic complexity",
+        description = "Sum of function complexity values",
+    },
+    {
+        key = "size",
+        label = "Source size",
+        description = "Source file size in bytes",
+    },
 }
 
-local overview_order = {
-    "files",
-    "packages",
-    "directories",
-    "lines",
-    "code",
-    "comments",
-    "blank",
-    "functions",
-    "methods",
-    "structs",
-    "interfaces",
-    "types",
-    "constants",
-    "variables",
-    "tests",
-    "benchmarks",
-    "fuzz_tests",
-    "complexity",
-    "average_complexity",
-    "max_complexity",
-    "function_lines",
-    "average_function_length",
-    "max_function_length",
-    "comment_ratio",
-    "test_ratio",
-    "test_code",
-    "production_code",
-    "size",
+local sorts = {
+    {
+        key = "name",
+        label = "Name",
+        description = "Alphabetical order",
+    },
+    {
+        key = "before",
+        label = "Base value",
+        description = "Value in the base snapshot",
+    },
+    {
+        key = "after",
+        label = "Target value",
+        description = "Value in the target snapshot",
+    },
+    {
+        key = "delta",
+        label = "Absolute change",
+        description = "Target minus base",
+    },
+    {
+        key = "absolute",
+        label = "Magnitude of change",
+        description = "Largest changes regardless of sign",
+    },
+    {
+        key = "percent",
+        label = "Relative change",
+        description = "Percentage change from the base",
+    },
 }
+
+local summary_metrics = {
+    { "Code lines", "code" },
+    { "Total lines", "lines" },
+    { "Files", "files" },
+    { "Packages", "packages" },
+    { "Functions", "functions" },
+    { "Methods", "methods" },
+}
+
+local structure_metrics = {
+    { "Functions", "functions" },
+    { "Methods", "methods" },
+    { "Structs", "structs" },
+    { "Interfaces", "interfaces" },
+    { "Other types", "types" },
+    { "Constants", "constants" },
+    { "Variables", "variables" },
+    { "Tests", "tests" },
+    { "Benchmarks", "benchmarks" },
+    { "Fuzz tests", "fuzz_tests" },
+}
+
+local quality_metrics = {
+    { "Total complexity", "complexity" },
+    { "Average complexity", "average_complexity" },
+    { "Maximum complexity", "max_complexity" },
+    { "Average function length", "average_function_length" },
+    { "Maximum function length", "max_function_length" },
+    { "Comment ratio (%)", "comment_ratio" },
+    { "Test-to-code ratio (%)", "test_ratio" },
+}
+
+local function get_label(items, key)
+    for _, item in ipairs(items) do
+        if item.key == key then
+            return item.label
+        end
+    end
+
+    return key
+end
+
+local function get_name(snapshot)
+    return snapshot.snapshot_name
+        or snapshot.name
+        or "Project snapshot"
+end
+
+local function get_date(snapshot)
+    if not snapshot.timestamp then
+        return "Unknown date"
+    end
+
+    return os.date(
+        "%Y-%m-%d %H:%M:%S",
+        snapshot.timestamp
+    )
+end
+
+local function get_commit(snapshot)
+    if not snapshot.git then
+        return "No Git information"
+    end
+
+    local branch = snapshot.git.branch or "Unknown branch"
+    local commit = snapshot.git.commit or "Unknown commit"
+
+    return branch .. " · " .. commit:sub(1, 10)
+end
+
+local function valid_metric(metric)
+    return type(metric) == "table"
+        and type(metric.before) == "number"
+        and type(metric.after) == "number"
+end
+
+local function delta(metric)
+    return metric.after - metric.before
+end
+
+local function choose(title, items, current, callback)
+    local window = ui.window(
+        title,
+        "project-statistics-picker"
+    )
+
+    local selected = 1
+
+    for index, item in ipairs(items) do
+        if item.key == current then
+            selected = index
+            break
+        end
+    end
+
+    local function valid()
+        return vim.api.nvim_win_is_valid(window.win)
+    end
+
+    local function render()
+        if not valid() then
+            return
+        end
+
+        local width = vim.api.nvim_win_get_width(window.win)
+        local document = ui.new(width - 2)
+
+        ui.heading(document, title)
+
+        for index, item in ipairs(items) do
+            local active = index == selected
+
+            ui.segments(document, {
+                {
+                    active and "  ▸ " or "    ",
+                    active and "cyan" or "muted",
+                },
+                {
+                    item.label,
+                    active and "active" or "title",
+                },
+                {
+                    item.key == current
+                        and "  ✓"
+                        or "",
+                    "green",
+                },
+            }, nil, "option:" .. index)
+
+            ui.add(
+                document,
+                "      " .. item.description,
+                "muted"
+            )
+
+            ui.add(document, "")
+        end
+
+        ui.render(
+            window,
+            document,
+            "option:" .. selected
+        )
+
+        ui.footer(
+            window,
+            "j/k Navigate · Enter Select · q Cancel"
+        )
+    end
+
+    local function map(key, action)
+        vim.keymap.set("n", key, action, {
+            buffer = window.buf,
+            silent = true,
+            nowait = true,
+        })
+    end
+
+    local function move(direction)
+        selected = math.max(
+            1,
+            math.min(#items, selected + direction)
+        )
+
+        render()
+    end
+
+    map("j", function()
+        move(1)
+    end)
+
+    map("k", function()
+        move(-1)
+    end)
+
+    map("<Down>", function()
+        move(1)
+    end)
+
+    map("<Up>", function()
+        move(-1)
+    end)
+
+    map("<CR>", function()
+        local key = items[selected].key
+
+        window:close()
+        callback(key)
+    end)
+
+    map("q", function()
+        window:close()
+    end)
+
+    map("<Esc>", function()
+        window:close()
+    end)
+
+    render()
+end
 
 function M.open(before, after)
     local state = {
         tab = 1,
-        changed_only = false,
         metric = "code",
         sort = "delta",
         descending = true,
-        data = comparison.build(before, after),
+        changed_only = false,
+        expanded = {},
         document = nil,
+        data = comparison.build(before, after),
     }
+
+    local source_window = vim.api.nvim_get_current_win()
 
     local window = ui.window(
         "Statistics Comparison",
@@ -97,28 +325,65 @@ function M.open(before, after)
             return nil
         end
 
-        local row = vim.api.nvim_win_get_cursor(window.win)[1]
+        local row = vim.api.nvim_win_get_cursor(
+            window.win
+        )[1]
 
         return state.document.ids[row]
     end
 
-    local function render()
-        if not valid() then
+    local function selected_action()
+        if not valid() or not state.document then
+            return nil
+        end
+
+        local row = vim.api.nvim_win_get_cursor(
+            window.win
+        )[1]
+
+        return state.document.actions[row]
+    end
+
+    local function jump(path)
+        if not path or path == "" then
             return
         end
 
-        local id = selected_id()
+        local root = state.data.after.root
+            or state.data.before.root
 
-        local width = vim.api.nvim_win_get_width(window.win)
+        if not root then
+            return
+        end
 
-        local document = ui.new(width - 2)
-        local data = state.data
+        local absolute = path:sub(1, 1) == "/"
+            and path
+            or vim.fs.joinpath(root, path)
 
+        if vim.fn.filereadable(absolute) ~= 1 then
+            vim.notify(
+                "Source file is not available",
+                vim.log.levels.WARN
+            )
+
+            return
+        end
+
+        window:close()
+
+        if vim.api.nvim_win_is_valid(source_window) then
+            vim.api.nvim_set_current_win(source_window)
+        end
+
+        vim.cmd.edit(vim.fn.fnameescape(absolute))
+    end
+
+    local function header(document)
         local segments = { { "  " } }
 
         for index, tab in ipairs(tabs) do
             table.insert(segments, {
-                " " .. tab .. " ",
+                " " .. index .. " " .. tab .. " ",
                 state.tab == index
                     and "active"
                     or "muted",
@@ -130,75 +395,306 @@ function M.open(before, after)
         ui.segments(document, segments)
         ui.separator(document)
 
+        local base = state.data.before
+        local target = state.data.after
+
+        local width = math.floor(
+            (document.width - 2) / 2
+        )
+
+        local inner = width - 4
+
+        local left = {
+            "BASE SNAPSHOT",
+            get_name(base),
+            get_date(base),
+            get_commit(base),
+        }
+
+        local right = {
+            "TARGET SNAPSHOT",
+            get_name(target),
+            get_date(target),
+            get_commit(target),
+        }
+
+        local border = "┌"
+            .. string.rep("─", width - 2)
+            .. "┐"
+
         ui.segments(document, {
-            { "  Before: ", "muted" },
-            {
-                os.date(
-                    "%Y-%m-%d %H:%M:%S",
-                    data.before.timestamp
-                ),
-                "purple",
-            },
-            { "   " },
-            {
-                data.before.snapshot_name or "",
-                "text",
-            },
+            { border, "border" },
+            { "  " },
+            { border, "blue" },
+        })
+
+        for index = 1, #left do
+            ui.segments(document, {
+                { "│ ", "border" },
+                {
+                    ui.fit(left[index], inner),
+                    index == 1 and "title"
+                        or index == 2 and "text"
+                        or "muted",
+                },
+                { " │", "border" },
+                { "  " },
+                { "│ ", "blue" },
+                {
+                    ui.fit(right[index], inner),
+                    index == 1 and "cyan"
+                        or index == 2 and "text"
+                        or "muted",
+                },
+                { " │", "blue" },
+            })
+        end
+
+        local bottom = "└"
+            .. string.rep("─", width - 2)
+            .. "┘"
+
+        ui.segments(document, {
+            { bottom, "border" },
+            { "  " },
+            { bottom, "blue" },
         })
 
         ui.segments(document, {
-            { "  After:  ", "muted" },
-            {
-                os.date(
-                    "%Y-%m-%d %H:%M:%S",
-                    data.after.timestamp
-                ),
-                "cyan",
-            },
-            { "   " },
-            {
-                data.after.snapshot_name or "",
-                "text",
-            },
+            { "  Comparing Base → Target", "muted" },
+            { "    [s] Swap snapshots", "blue" },
         })
+
+        ui.separator(document)
+    end
+
+    local function summary(document)
+        local cards = {}
+
+        for _, item in ipairs(summary_metrics) do
+            local metric = state.data.totals[item[2]]
+
+            if valid_metric(metric) then
+                table.insert(cards, {
+                    item[1],
+                    metric.before,
+                    metric.after,
+                })
+            end
+        end
 
         ui.heading(document, "Changes summary")
+        ui.comparison_cards(document, cards)
+    end
 
-        ui.cards(document, {
-            {
-                "Code lines",
-                ui.delta(data.totals.code.delta),
-                "cyan",
-            },
-            {
-                "Files",
-                ui.delta(data.totals.files.delta),
-                "purple",
-            },
-            {
-                "Functions",
-                ui.delta(data.totals.functions.delta),
-                "blue",
-            },
+    local function overview(document)
+        summary(document)
+
+        ui.heading(document, "Code structure")
+
+        ui.segments(document, {
+            { "  ■ Base snapshot", "muted" },
+            { "    ■ Target snapshot", "blue" },
         })
 
         ui.add(document, "")
 
+        for _, item in ipairs(structure_metrics) do
+            local metric = state.data.totals[item[2]]
+
+            if valid_metric(metric)
+                and (metric.before ~= 0
+                    or metric.after ~= 0) then
+
+                ui.paired_bar(
+                    document,
+                    item[1],
+                    metric.before,
+                    metric.after
+                )
+            end
+        end
+
+        ui.heading(document, "Code quality")
+
+        local columns = {
+            {
+                name = "  Metric",
+                width = math.max(
+                    12,
+                    document.width - 44
+                ),
+            },
+            {
+                name = "Base",
+                width = 12,
+                right = true,
+                color = "muted",
+            },
+            {
+                name = "Target",
+                width = 12,
+                right = true,
+            },
+            {
+                name = "Change",
+                width = 14,
+                right = true,
+            },
+        }
+
+        ui.table_header(document, columns)
+
+        for _, item in ipairs(quality_metrics) do
+            local metric = state.data.totals[item[2]]
+
+            if valid_metric(metric) then
+                local row_columns = vim.deepcopy(columns)
+                local change = delta(metric)
+
+                row_columns[4].color = ui.change_color(
+                    change
+                )
+
+                ui.table_row(document, row_columns, {
+                    "  " .. item[1],
+                    ui.number(metric.before),
+                    ui.number(metric.after),
+                    ui.delta(change),
+                })
+            end
+        end
+
+        ui.add(document, "")
+
+        ui.add(
+            document,
+            "  Green = increase · Red = decrease",
+            "muted"
+        )
+
+        ui.add(
+            document,
+            "  Changes do not indicate code quality by themselves.",
+            "muted"
+        )
+    end
+
+    local function sort_value(entry)
+        if state.sort == "name" then
+            return entry.name or ""
+        end
+
+        local metric = entry.metrics[state.metric]
+
+        if not valid_metric(metric) then
+            return nil
+        end
+
+        if state.sort == "absolute" then
+            return math.abs(delta(metric))
+        elseif state.sort == "percent" then
+            return ui.change_percent(
+                metric.before,
+                metric.after
+            )
+        elseif state.sort == "delta" then
+            return delta(metric)
+        end
+
+        return metric[state.sort]
+    end
+
+    local function get_entries()
+        local entries = state.data[
+            tabs[state.tab]:lower()
+        ] or {}
+
+        local result = {}
+
+        for _, entry in ipairs(entries) do
+            local metric = entry.metrics
+                and entry.metrics[state.metric]
+
+            if valid_metric(metric) then
+                local changed = delta(metric) ~= 0
+                    or entry.status == "added"
+                    or entry.status == "removed"
+
+                if not state.changed_only or changed then
+                    table.insert(result, entry)
+                end
+            end
+        end
+
+        table.sort(result, function(a, b)
+            local av = sort_value(a)
+            local bv = sort_value(b)
+
+            if av == nil and bv == nil then
+                return a.name < b.name
+            elseif av == nil then
+                return false
+            elseif bv == nil then
+                return true
+            end
+
+            if av == bv then
+                return a.name < b.name
+            end
+
+            if state.descending then
+                return av > bv
+            end
+
+            return av < bv
+        end)
+
+        return result
+    end
+
+    local render
+
+    local function details(document)
+        local entries = get_entries()
+
+        ui.heading(document, tabs[state.tab])
+
         ui.segments(document, {
             { "  Metric: ", "muted" },
-            { labels[state.metric] or state.metric, "cyan" },
-            { "   Filter: ", "muted" },
+            {
+                get_label(metrics, state.metric),
+                "cyan",
+            },
+            { "    [m] Change", "blue" },
+        })
+
+        ui.segments(document, {
+            { "  Sort by: ", "muted" },
+            {
+                get_label(sorts, state.sort),
+                "cyan",
+            },
+            {
+                state.descending
+                    and "  ↓ Descending"
+                    or "  ↑ Ascending",
+                "yellow",
+            },
+            { "    [S/d] Change", "blue" },
+        })
+
+        ui.segments(document, {
+            { "  Filter: ", "muted" },
             {
                 state.changed_only
                     and "Changed only"
-                    or "All",
+                    or "All entries",
                 "text",
             },
-            { "   Sort: ", "muted" },
             {
-                state.sort
-                    .. (state.descending and " ↓" or " ↑"),
-                "yellow",
+                "    Entries: " .. #entries,
+                "muted",
             },
         })
 
@@ -206,124 +702,215 @@ function M.open(before, after)
 
         local columns = {
             {
-                name = "  Metric / Name",
-                width = math.max(12, document.width - 56),
+                name = "  Name",
+                width = math.max(
+                    12,
+                    document.width - 65
+                ),
+                color = "blue",
             },
             {
-                name = "Before",
-                width = 12,
+                name = "Base",
+                width = 11,
                 right = true,
                 color = "muted",
             },
             {
-                name = "After",
-                width = 12,
+                name = "Target",
+                width = 11,
                 right = true,
-                color = "text",
             },
             {
-                name = "Delta",
-                width = 12,
+                name = "Change",
+                width = 11,
+                right = true,
+            },
+            {
+                name = "Change %",
+                width = 11,
                 right = true,
             },
             {
                 name = "Status",
-                width = 12,
+                width = 11,
             },
         }
 
         ui.table_header(document, columns)
 
-        local function add(name, metric, status, row_id)
-            if not metric then
-                return
-            end
+        for _, entry in ipairs(entries) do
+            local metric = entry.metrics[state.metric]
+            local change = delta(metric)
 
-            if state.changed_only and metric.delta == 0 then
-                return
-            end
+            local percentage = ui.change_percent(
+                metric.before,
+                metric.after
+            )
+
+            local id = tabs[state.tab]
+                .. ":"
+                .. entry.name
 
             local row_columns = vim.deepcopy(columns)
 
-            row_columns[4].color = metric.delta > 0
-                and "cyan"
-                or metric.delta < 0 and "yellow"
-                or "muted"
+            row_columns[4].color = ui.change_color(change)
+            row_columns[5].color = ui.change_color(change)
 
-            row_columns[5].color = status == "added"
+            local status = entry.status or (
+                change ~= 0 and "changed" or "unchanged"
+            )
+
+            row_columns[6].color = status == "added"
                 and "green"
                 or status == "removed" and "red"
                 or status == "changed" and "blue"
                 or "muted"
 
             ui.table_row(document, row_columns, {
-                "  " .. name,
+                "  "
+                    .. (state.expanded[id] and "▾ " or "▸ ")
+                    .. entry.name,
                 ui.number(metric.before),
                 ui.number(metric.after),
-                ui.delta(metric.delta),
-                status or "",
-            }, nil, row_id)
+                ui.delta(change),
+                ui.signed_percent(percentage),
+                status,
+            }, {
+                expand = function()
+                    state.expanded[id] =
+                        not state.expanded[id]
+
+                    render(id)
+                end,
+
+                jump = state.tab == 3
+                    and function()
+                        jump(entry.path or entry.name)
+                    end
+                    or nil,
+            }, id)
+
+            if state.expanded[id] then
+                ui.add(document, "")
+
+                ui.paired_bar(
+                    document,
+                    get_label(metrics, state.metric),
+                    metric.before,
+                    metric.after
+                )
+
+                for _, item in ipairs(metrics) do
+                    local value = entry.metrics[item.key]
+
+                    if item.key ~= state.metric
+                        and valid_metric(value) then
+
+                        local difference = delta(value)
+
+                        ui.segments(document, {
+                            { "      " },
+                            {
+                                ui.fit(item.label, 25),
+                                "muted",
+                            },
+                            {
+                                ui.fit(
+                                    ui.number(value.before),
+                                    10,
+                                    true
+                                ),
+                                "muted",
+                            },
+                            { " → ", "muted" },
+                            {
+                                ui.fit(
+                                    ui.number(value.after),
+                                    10,
+                                    true
+                                ),
+                                "text",
+                            },
+                            { "   " },
+                            {
+                                ui.delta(difference),
+                                ui.change_color(difference),
+                            },
+                        })
+                    end
+                end
+
+                ui.add(document, "")
+                ui.separator(document)
+            end
         end
 
-        if state.tab == 1 then
-            for _, key in ipairs(overview_order) do
-                add(
-                    labels[key] or key,
-                    data.totals[key],
-                    nil,
-                    "metric:" .. key
-                )
-            end
-        else
-            local entries = vim.list_extend(
-                {},
-                data[tabs[state.tab]:lower()]
+        if #entries == 0 then
+            ui.add(
+                document,
+                "  No entries matching the selected metric and filter",
+                "muted"
             )
+        end
 
-            table.sort(entries, function(a, b)
-                local av
-                local bv
+        ui.add(document, "")
 
-                if state.sort == "name" then
-                    av = a.name
-                    bv = b.name
-                else
-                    local am = a.metrics[state.metric] or {}
-                    local bm = b.metrics[state.metric] or {}
+        ui.add(
+            document,
+            "  Change = Target - Base",
+            "muted"
+        )
 
-                    av = am[state.sort] or 0
-                    bv = bm[state.sort] or 0
-                end
+        ui.add(
+            document,
+            "  Change % = Change / Base × 100",
+            "muted"
+        )
 
-                if av == bv then
-                    return a.name < b.name
-                end
+        ui.add(
+            document,
+            "  N/A = percentage unavailable for a zero base",
+            "muted"
+        )
+    end
 
-                if state.descending then
-                    return av > bv
-                else
-                    return av < bv
-                end
-            end)
+    render = function(preserve_id)
+        if not valid() then
+            return
+        end
 
-            for _, entry in ipairs(entries) do
-                add(
-                    entry.name,
-                    entry.metrics[state.metric],
-                    entry.status,
-                    "entry:" .. entry.name
-                )
-            end
+        preserve_id = preserve_id or selected_id()
+
+        local width = vim.api.nvim_win_get_width(window.win)
+        local document = ui.new(width - 2)
+
+        header(document)
+
+        if state.tab == 1 then
+            overview(document)
+        else
+            details(document)
         end
 
         state.document = document
 
-        ui.render(window, document, id)
-
-        ui.footer(
+        ui.render(
             window,
-            "Tab Switch · m Metric · f Filter · s Swap · S Sort · d Direction · q Close"
+            document,
+            preserve_id
         )
+
+        if state.tab == 1 then
+            ui.footer(
+                window,
+                "1-4 Tabs · Tab Switch · s Swap snapshots · q Close"
+            )
+        else
+            ui.footer(
+                window,
+                "1-4 Tabs · m Metric · S Sort · d Direction · f Filter · Enter Expand · o Source · s Swap · q Close"
+            )
+        end
     end
 
     local function map(key, callback)
@@ -334,26 +921,111 @@ function M.open(before, after)
         })
     end
 
-    local function switch(direction)
-        state.tab = (state.tab - 1 + direction)
-            % #tabs + 1
-
+    local function set_tab(index)
+        state.tab = index
         state.document = nil
 
-        vim.api.nvim_win_set_cursor(window.win, { 1, 0 })
+        vim.api.nvim_win_set_cursor(
+            window.win,
+            { 1, 0 }
+        )
 
         render()
     end
 
+    for index = 1, #tabs do
+        local tab = index
+
+        map(tostring(tab), function()
+            set_tab(tab)
+        end)
+    end
+
     map("<Tab>", function()
-        switch(1)
+        set_tab(state.tab % #tabs + 1)
     end)
 
     map("<S-Tab>", function()
-        switch(-1)
+        set_tab((state.tab - 2) % #tabs + 1)
+    end)
+
+    map("m", function()
+        if state.tab == 1 then
+            return
+        end
+
+        local available = {}
+        local entries = state.data[
+            tabs[state.tab]:lower()
+        ] or {}
+
+        for _, item in ipairs(metrics) do
+            for _, entry in ipairs(entries) do
+                if entry.metrics
+                    and valid_metric(
+                        entry.metrics[item.key]
+                    ) then
+
+                    table.insert(available, item)
+                    break
+                end
+            end
+        end
+
+        if #available == 0 then
+            vim.notify(
+                "No comparison metrics available",
+                vim.log.levels.WARN
+            )
+
+            return
+        end
+
+        choose(
+            "Comparison metric",
+            available,
+            state.metric,
+            function(value)
+                if valid() then
+                    state.metric = value
+                    render()
+                end
+            end
+        )
+    end)
+
+    map("S", function()
+        if state.tab == 1 then
+            return
+        end
+
+        choose(
+            "Sort comparison",
+            sorts,
+            state.sort,
+            function(value)
+                if valid() then
+                    state.sort = value
+                    render()
+                end
+            end
+        )
+    end)
+
+    map("d", function()
+        if state.tab == 1 then
+            return
+        end
+
+        state.descending = not state.descending
+        render()
     end)
 
     map("f", function()
+        if state.tab == 1 then
+            return
+        end
+
         state.changed_only = not state.changed_only
         render()
     end)
@@ -367,56 +1039,41 @@ function M.open(before, after)
         render()
     end)
 
-    map("d", function()
-        state.descending = not state.descending
-        render()
+    map("<CR>", function()
+        local action = selected_action()
+
+        if action and action.expand then
+            action.expand()
+        end
     end)
 
-    map("S", function()
-        vim.ui.select({
-            "name",
-            "before",
-            "after",
-            "delta",
-        }, {
-            prompt = "Sort comparison by",
-        }, function(value)
-            if value then
-                state.sort = value
-                render()
-            end
-        end)
-    end)
+    map("o", function()
+        local action = selected_action()
 
-    map("m", function()
-        vim.ui.select({
-            "code",
-            "lines",
-            "comments",
-            "blank",
-            "functions",
-            "methods",
-            "structs",
-            "interfaces",
-            "complexity",
-            "size",
-        }, {
-            prompt = "Comparison metric",
-
-            format_item = function(item)
-                return labels[item] or item
-            end,
-        }, function(metric)
-            if metric then
-                state.metric = metric
-                render()
-            end
-        end)
+        if action and action.jump then
+            action.jump()
+        end
     end)
 
     map("q", function()
         window:close()
     end)
+
+    map("<Esc>", function()
+        window:close()
+    end)
+
+    vim.api.nvim_create_autocmd("VimResized", {
+        buffer = window.buf,
+
+        callback = function()
+            vim.schedule(function()
+                if valid() then
+                    render()
+                end
+            end)
+        end,
+    })
 
     render()
 end
