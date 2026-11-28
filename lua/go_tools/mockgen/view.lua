@@ -503,7 +503,7 @@ function M.open(options, callback)
 
 	if values.interface_assertions == nil then
 		values.interface_assertions =
-			config.get().interface_assertions
+			config.get().interface_assertions ~= false
 	end
 
 	local schema = {
@@ -524,8 +524,8 @@ function M.open(options, callback)
 			values = { "package", "source" },
 		},
 		{
-			key = "interfaces_assertions",
-			label = "Interfaces assrtions",
+			key = "interface_assertions",
+			label = "Interface assertions",
 			kind = "boolean",
 		},
 	}

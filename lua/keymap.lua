@@ -655,3 +655,35 @@ map("n", "<leader>gC", function()
 end, {
 	desc = "Mock Generator settings",
 })
+
+-- Project Statistics
+
+local statistics = "go_tools.statistics"
+
+map("n", "<leader>ps", function()
+    require(statistics).open()
+end, { desc = "Project statistics" })
+
+map("n", "<leader>pr", function()
+    require(statistics).refresh()
+end, { desc = "Refresh project statistics" })
+
+map("n", "<leader>ph", function()
+    require(statistics).open_history()
+end, { desc = "Project statistics history" })
+
+map("n", "<leader>pc", function()
+    require(statistics).compare()
+end, { desc = "Compare statistics snapshots" })
+
+map("n", "<leader>pS", function()
+    require(statistics).save_snapshot()
+end, { desc = "Save statistics snapshot" })
+
+map("n", "<leader>pe", function()
+    require(statistics).export()
+end, { desc = "Export project statistics" })
+
+map("n", "<leader>pC", function()
+    require(statistics).configure()
+end, { desc = "Project statistics settings" })

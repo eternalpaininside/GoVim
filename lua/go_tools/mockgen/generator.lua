@@ -95,7 +95,7 @@ function M.create_options(entries)
 		auto_format = defaults.auto_format,
 		overwrite = defaults.overwrite,
 		autosave = defaults.autosave,
-		interface_assertions = defaults.interface_assertions,
+		interface_assertions = defaults.interface_assertions ~= true,
 	}
 end
 
@@ -344,19 +344,6 @@ function M.build_command(options, import_path)
 		and options.package == first.package
 
 	if same_package then
-		table.insert(
-			args,
-			"-self_package=" .. import_path
-		)
-	end
-
-	if same_package then
-		local import_path, err = M.get_import_path(options)
-
-		if not import_path then
-			return nil, err
-		end
-
 		table.insert(
 			args,
 			"-self_package=" .. import_path
