@@ -68,6 +68,12 @@ M.schema = {
         kind = "array",
         default = {},
     },
+	{
+		key = "interface_assertions",
+		label = "Interface assertions",
+		kind = "boolean",
+		default = true,
+	},
 }
 
 local directory = vim.fs.joinpath(
