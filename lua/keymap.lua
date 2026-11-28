@@ -629,3 +629,29 @@ end, { desc = "Next project uncovered block" })
 map("n", "[U", function()
 	require("coverage.navigation").previous_project()
 end, { desc = "Previous project uncovered block" })
+
+-- Go Mock Generator
+
+map("n", "<leader>gm", function()
+	require("go_tools.mockgen").generate()
+end, {
+	desc = "Generate Go mock",
+})
+
+map("n", "<leader>gM", function()
+	require("go_tools.mockgen").select()
+end, {
+	desc = "Select interfaces for mock generation",
+})
+
+map("n", "<leader>gR", function()
+	require("go_tools.mockgen").regenerate()
+end, {
+	desc = "Regenerate Go mock",
+})
+
+map("n", "<leader>gC", function()
+	require("go_tools.mockgen").configure()
+end, {
+	desc = "Mock Generator settings",
+})
