@@ -1,4 +1,5 @@
 local ui = require("core.ui.functional")
+local table_component = require("core.ui.components.table")
 
 local M = {}
 local components = {}
@@ -53,6 +54,18 @@ end
 
 components.custom = function(document, component, screen)
     component.render(document, screen.state, screen)
+end
+
+components.table = table_component.render
+
+function M.bind(items, screen)
+    items = resolve(items, screen) or {}
+
+    for _, component in ipairs(items) do
+        if component.type == "table" then
+            table_component.bind(component, screen)
+        end
+    end
 end
 
 function M.register(name, render)
