@@ -202,6 +202,11 @@ function M.select_category(windows, state, index)
 		state
 	)
 
+	view.render_category_header(
+		windows.category_header,
+		state
+	)
+
 	view.render_settings(
 		windows.settings,
 		state
@@ -232,7 +237,6 @@ function M.select_option(windows, state, index)
 	)
 
 	state.option = index
-
 	state.positions[category.id] = index
 
 	view.render_settings(
@@ -242,7 +246,7 @@ function M.select_option(windows, state, index)
 
 	restore_scroll(
 		windows.settings,
-		topline
+		index == 1 and 1 or topline
 	)
 
 	state.scroll_positions[category.id] =

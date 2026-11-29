@@ -201,8 +201,18 @@ function M.open(options)
 	local previous_win =
 		vim.api.nvim_get_current_win()
 
-	local geometry = M.geometry(options)
+	local geometry
 
+	if options.parent then
+		geometry = {
+			width = options.width,
+			height = options.height,
+			row = options.row or 0,
+			col = options.col or 0,
+		}
+	else
+		geometry = M.geometry(options)
+	end
 	local buf = vim.api.nvim_create_buf(
 		false,
 		true
@@ -229,12 +239,15 @@ function M.open(options)
 		border = options.border or "rounded",
 
 		focusable = options.focusable ~= false,
-		zindex = options.zindex or 100,
+		zindex = options.zindex or 50,
 	}
 
 	if options.parent then
 		config.relative = "win"
 		config.win = options.parent.win
+		config.anchor = "NW"
+		config.row = geometry.row
+		config.col = geometry.col
 	end
 
 	if options.title then
@@ -334,7 +347,7 @@ function Window:child(options)
 		enter = false,
 		row = 0,
 		col = 0,
-		zindex = 101,
+		zindex = 51,
 		restore_focus = false,
 	}, options or {})
 

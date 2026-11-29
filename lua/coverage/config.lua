@@ -616,6 +616,35 @@ function M.reset(section, key)
     )
 end
 
+function M.reset_category(section)
+    if not defaults[section] then
+        return nil, "Unknown section"
+    end
+
+    local values = snapshot()
+
+    values[section] = vim.deepcopy(
+        defaults[section]
+    )
+
+    local ok, err = validate_config(values)
+
+    if not ok then
+        return nil, err
+    end
+
+    ok, err = write(values)
+
+    if not ok then
+        return nil, err
+    end
+
+    apply(values)
+    emit(section, nil, nil)
+
+    return true
+end
+
 function M.reset_all()
     local values = vim.deepcopy(defaults)
 

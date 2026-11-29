@@ -319,6 +319,35 @@ function M.reset(key)
     return M.set(key, vim.deepcopy(item.default))
 end
 
+function M.reset_many(keys)
+    local updated = M.get()
+
+    for _, key in ipairs(keys) do
+        local item = index[key]
+
+        if not item then
+            return nil, "Unknown setting: " .. key
+        end
+
+        updated[key] = vim.deepcopy(
+            item.default
+        )
+    end
+
+    local ok, err = M.write_json(
+        path,
+        updated
+    )
+
+    if not ok then
+        return nil, err
+    end
+
+    values = updated
+
+    return true
+end
+
 function M.reset_all()
     local updated = M.defaults()
 

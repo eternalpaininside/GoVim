@@ -473,63 +473,71 @@ local function render_setting(
 	add(doc, "")
 end
 
+function M.render_category_header(window, state)
+    if not window:valid() then
+        return
+    end
+
+    local category = state.categories[
+        state.category
+    ]
+
+    local doc = document(window)
+
+    add(doc, "")
+
+    add(
+        doc,
+        fit("  " .. category.label, doc.width),
+        "title"
+    )
+
+    add(
+        doc,
+        fit(
+            "  " .. (category.description or ""),
+            doc.width
+        ),
+        "description"
+    )
+
+    add(doc, "")
+    separator(doc)
+
+    apply(window, doc)
+end
+
 function M.render_settings(window, state)
-	if not window:valid() then
-		return
-	end
+    if not window:valid() then
+        return
+    end
 
-	local category = state.categories[
-	state.category
-	]
+    local category = state.categories[
+        state.category
+    ]
 
-	local doc = document(window)
+    local doc = document(window)
 
-	add(doc, "")
+    add(doc, "")
 
-	add(
-		doc,
-		fit(
-			"  " .. category.label,
-			doc.width
-		),
-		"title"
-	)
+    for index, item in ipairs(category.options) do
+        render_setting(
+            doc,
+            state,
+            category,
+            item,
+            index
+        )
+    end
 
-	if category.description then
-		for _, line in ipairs(wrap(
-			category.description,
-			doc.width - 4
-		)) do
-			add(
-				doc,
-				"  " .. line,
-				"description"
-			)
-		end
-	end
+    apply(window, doc)
 
-	add(doc, "")
-	separator(doc)
-	add(doc, "")
+    state.setting_rows = doc.rows
 
-	for index, item in ipairs(category.options) do
-		render_setting(
-			doc,
-			state,
-			category,
-			item,
-			index
-		)
-	end
-
-	apply(window, doc)
-
-	state.setting_rows = doc.rows
-
-	set_cursor(
-		window,
-		doc.rows[state.option]
-	)
+    set_cursor(
+        window,
+        doc.rows[state.option]
+    )
 end
 
 -- Footer
@@ -571,25 +579,30 @@ function M.render_footer(window, state)
 end
 
 function M.render(windows, state)
-	M.render_header(
-		windows.header,
-		state
-	)
+    M.render_header(
+        windows.header,
+        state
+    )
 
-	M.render_categories(
-		windows.categories,
-		state
-	)
+    M.render_categories(
+        windows.categories,
+        state
+    )
 
-	M.render_settings(
-		windows.settings,
-		state
-	)
+    M.render_category_header(
+        windows.category_header,
+        state
+    )
 
-	M.render_footer(
-		windows.footer,
-		state
-	)
+    M.render_settings(
+        windows.settings,
+        state
+    )
+
+    M.render_footer(
+        windows.footer,
+        state
+    )
 end
 
 return M

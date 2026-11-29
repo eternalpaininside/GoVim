@@ -1,349 +1,404 @@
 local M = {}
 
 local config = require("go_tools.duplicates.config")
-local view = require("go_tools.mockgen.view")
+local settings = require("core.ui.settings")
 
 local categories = {
 	{
 		id = "detection",
 		label = "Detection",
+		description =
+		"Duplicate detection algorithms and thresholds.",
+
 		settings = {
-			{ "exact", "Exact duplicates",
-				"Detect identical token sequences." },
-
-			{ "structural", "Structural duplicates",
-				"Detect fragments with equivalent structure." },
-
-			{ "similar", "Similar duplicates",
-				"Detect approximately matching fragments." },
-
-			{ "min_tokens", "Minimum tokens",
-				"Minimum number of tokens in a fragment." },
-
-			{ "min_lines", "Minimum lines",
-				"Minimum number of lines in a fragment." },
-
-			{ "threshold", "Similarity threshold",
-				"Minimum similarity required for a match." },
-
-			{ "qgram_size", "Q-gram size",
-				"Token sequence size used by similarity filters." },
-
-			{ "allow_same_file", "Allow same file",
-				"Detect duplicates within the same file." },
-
-			{ "remove_nested", "Remove nested duplicates",
-				"Remove redundant contained duplicate pairs." },
+			{
+				"exact",
+				"Exact duplicates",
+				"Detect identical token sequences.",
+			},
+			{
+				"structural",
+				"Structural duplicates",
+				"Detect fragments with equivalent structure.",
+			},
+			{
+				"similar",
+				"Similar duplicates",
+				"Detect approximately matching fragments.",
+			},
+			{
+				"min_tokens",
+				"Minimum tokens",
+				"Minimum number of tokens in a duplicate fragment.",
+			},
+			{
+				"min_lines",
+				"Minimum lines",
+				"Minimum number of lines in a duplicate fragment.",
+			},
+			{
+				"threshold",
+				"Similarity threshold",
+				"Minimum similarity required to match fragments.",
+			},
+			{
+				"qgram_size",
+				"Q-gram size",
+				"Number of tokens in a similarity fingerprint.",
+			},
+			{
+				"allow_same_file",
+				"Allow same file",
+				"Detect duplicates within the same source file.",
+			},
+			{
+				"remove_nested",
+				"Remove nested duplicates",
+				"Remove duplicate fragments contained in larger matches.",
+			},
 		},
 	},
 
 	{
 		id = "normalization",
 		label = "Normalization",
+		description =
+		"Source code normalization and token processing rules.",
+
 		settings = {
-			{ "normalize_identifiers", "Normalize identifiers",
-				"Normalize variable and function identifiers." },
-
-			{ "normalize_literals", "Normalize literals",
-				"Normalize literal values by their types." },
-
-			{ "ignore_comments", "Ignore comments",
-				"Exclude comments from token comparison." },
-
-			{ "preserve_builtin_types", "Preserve builtin types",
-				"Keep builtin Go type identifiers unchanged." },
-
-			{ "preserve_builtin_functions", "Preserve builtin functions",
-				"Keep builtin Go function identifiers unchanged." },
+			{
+				"normalize_identifiers",
+				"Normalize identifiers",
+				"Normalize variable and function identifiers.",
+			},
+			{
+				"normalize_literals",
+				"Normalize literals",
+				"Normalize literal values during structural analysis.",
+			},
+			{
+				"ignore_comments",
+				"Ignore comments",
+				"Exclude comments from duplicate analysis.",
+			},
+			{
+				"preserve_builtin_types",
+				"Preserve builtin types",
+				"Preserve the names of builtin Go types.",
+			},
+			{
+				"preserve_builtin_functions",
+				"Preserve builtin functions",
+				"Preserve the names of builtin Go functions.",
+			},
 		},
 	},
 
 	{
 		id = "scope",
 		label = "Scope",
+		description =
+		"Control which files and code fragments are analyzed.",
+
 		settings = {
-			{ "ignore_tests", "Ignore tests",
-				"Exclude Go test files." },
-
-			{ "ignore_generated", "Ignore generated files",
-				"Exclude automatically generated Go files." },
-
-			{ "ignore_vendor", "Ignore vendor",
-				"Exclude vendor directories." },
-
-			{ "ignore_hidden", "Ignore hidden files",
-				"Exclude hidden files and directories." },
-
-			{ "include_functions", "Include functions",
-				"Include functions in similarity analysis." },
-
-			{ "include_methods", "Include methods",
-				"Include methods in similarity analysis." },
-
-			{ "include_anonymous", "Include anonymous functions",
-				"Include function literals in similarity analysis." },
-
-			{ "include_blocks", "Include blocks",
-				"Include code blocks in similarity analysis." },
-
-			{ "same_kind_only", "Same kind only",
-				"Compare fragments of the same AST kind." },
-
-			{ "excluded_directories", "Excluded directories",
-				"Additional directories excluded from analysis." },
-
-			{ "excluded_files", "Excluded files",
-				"Additional files excluded from analysis." },
+			{
+				"ignore_tests",
+				"Ignore tests",
+				"Exclude Go test files from analysis.",
+			},
+			{
+				"ignore_generated",
+				"Ignore generated files",
+				"Exclude automatically generated Go source files.",
+			},
+			{
+				"ignore_vendor",
+				"Ignore vendor",
+				"Exclude vendored dependencies.",
+			},
+			{
+				"ignore_hidden",
+				"Ignore hidden files",
+				"Exclude hidden files and directories.",
+			},
+			{
+				"include_functions",
+				"Include functions",
+				"Include function declarations in similarity analysis.",
+			},
+			{
+				"include_methods",
+				"Include methods",
+				"Include method declarations in similarity analysis.",
+			},
+			{
+				"include_anonymous",
+				"Include anonymous functions",
+				"Include anonymous functions in similarity analysis.",
+			},
+			{
+				"include_blocks",
+				"Include code blocks",
+				"Include nested code blocks in similarity analysis.",
+			},
+			{
+				"same_kind_only",
+				"Same fragment kind only",
+				"Compare similar fragments of the same syntactic kind.",
+			},
+			{
+				"excluded_directories",
+				"Excluded directories",
+				"Additional directories excluded from scanning.",
+			},
+			{
+				"excluded_files",
+				"Excluded files",
+				"Additional files excluded from scanning.",
+			},
 		},
 	},
 
 	{
 		id = "editor",
 		label = "Editor",
+		description =
+		"Duplicate visualization and editor integration.",
+
 		settings = {
-			{ "lens", "Duplicate Lens",
-				"Display duplicate information above fragments." },
-
-			{ "clickable_lens", "Clickable Lens",
-				"Enable interaction with duplicate lenses." },
-
-			{ "signs", "Gutter signs",
-				"Display duplicate indicators in the sign column." },
-
-			{ "highlight", "Highlight duplicates",
-				"Highlight duplicate fragments in source code." },
-
-			{ "auto_refresh", "Automatic refresh",
-				"Refresh analysis after source changes." },
-
-			{ "debounce", "Refresh debounce",
-				"Delay before automatic analysis in milliseconds." },
+			{
+				"lens",
+				"Duplicate Lens",
+				"Enable inline duplicate information.",
+			},
+			{
+				"clickable_lens",
+				"Clickable Lens",
+				"Enable interaction with Duplicate Lens.",
+			},
+			{
+				"signs",
+				"Gutter signs",
+				"Display duplicate indicators in the sign column.",
+			},
+			{
+				"highlight",
+				"Highlight duplicates",
+				"Highlight duplicated source code fragments.",
+			},
+			{
+				"auto_refresh",
+				"Automatic refresh",
+				"Automatically refresh duplicate information.",
+			},
+			{
+				"debounce",
+				"Refresh debounce",
+				"Delay before automatic refresh in milliseconds.",
+			},
 		},
 	},
 
 	{
 		id = "storage",
 		label = "Storage",
+		description =
+		"Analysis cache, history and snapshot retention.",
+
 		settings = {
-			{ "cache", "Enable cache",
-				"Reuse cached file analysis results." },
-
-			{ "auto_history", "Automatic history",
-				"Save snapshots when project analysis inputs change." },
-
-			{ "max_snapshots", "Maximum snapshots",
-				"Maximum saved snapshots. Zero means unlimited." },
-
-			{ "retention_days", "Retention period",
-				"Snapshot retention in days. Zero means unlimited." },
+			{
+				"cache",
+				"Enable cache",
+				"Reuse cached file analysis results.",
+			},
+			{
+				"auto_history",
+				"Automatic history",
+				"Automatically save analysis history when inputs change.",
+			},
+			{
+				"max_snapshots",
+				"Maximum snapshots",
+				"Maximum number of stored snapshots. Zero means unlimited.",
+			},
+			{
+				"retention_days",
+				"Retention days",
+				"Snapshot retention period in days. Zero means unlimited.",
+			},
 		},
 	},
 
 	{
 		id = "appearance",
 		label = "Appearance",
+		description =
+		"Default presentation and sorting of analysis results.",
+
 		settings = {
-			{ "default_tab", "Default tab",
-				"Initial Duplicate Detection tab." },
-
-			{ "default_sort", "Default sorting",
-				"Initial result sorting preference." },
-
-			{ "descending", "Descending order",
-				"Sort results in descending order by default." },
-
-			{ "show_similarity", "Show similarity",
-				"Display similarity information in supported views." },
+			{
+				"default_tab",
+				"Default tab",
+				"Initial tab of the duplicate analysis window.",
+			},
+			{
+				"default_sort",
+				"Default sorting",
+				"Initial sorting criterion for analysis results.",
+			},
+			{
+				"descending",
+				"Descending order",
+				"Sort results in descending order by default.",
+			},
+			{
+				"show_similarity",
+				"Show similarity",
+				"Display similarity information in analysis results.",
+			},
 		},
 	},
 }
 
-local defaults = config.defaults()
-local rules = config.schema()
+-- Special value formatting
 
-local function is_percentage(section, key)
-	return section == "detection"
-		and key == "threshold"
+local function format_percentage(value)
+	return string.format(
+		"%.6g%%",
+		value * 100
+	)
 end
 
-local function to_display(section, key, value)
-	if is_percentage(section, key) then
-		return value * 100
+local function parse_percentage(input)
+	local text = vim.trim(input)
+
+	text = text:gsub("%%%s*$", "")
+
+	local value = tonumber(text)
+
+	if value == nil then
+		return nil, "Invalid percentage"
 	end
 
-	return value
+	return value / 100
 end
 
-local function from_display(section, key, value)
-	if is_percentage(section, key)
-		and type(value) == "number" then
-		return value / 100
+-- Schema conversion
+
+local function build_option(
+	category,
+	definition,
+	defaults,
+	schema
+)
+	local key = definition[1]
+
+	local default = defaults[category][key]
+
+	local rule = schema[
+	category .. "." .. key
+	] or {}
+
+	local item = {
+		key = key,
+		label = definition[2],
+		description = definition[3],
+
+		min = rule.min,
+		max = rule.max,
+		integer = rule.integer,
+	}
+
+	if rule.enum then
+		item.kind = "enum"
+		item.values = vim.deepcopy(rule.enum)
+	elseif type(default) == "boolean" then
+		item.kind = "boolean"
+	elseif type(default) == "number" then
+		item.kind = rule.integer
+			and "integer"
+			or "number"
+	elseif type(default) == "table" then
+		item.kind = "array"
+		item.element_type = "string"
+	else
+		item.kind = "string"
 	end
 
-	return value
-end
+	if category == "detection"
+		and key == "threshold" then
+		item.format = format_percentage
+		item.parse = parse_percentage
+	end
 
-local function get_values(category)
-	local values = config.get(category.id)
-
-	for key, value in pairs(values) do
-		values[key] = to_display(
-			category.id,
+	item.validate = function(value)
+		return config.validate(
+			category,
 			key,
 			value
 		)
 	end
 
-	return values
+	return item
 end
 
-local function build_schema(category)
-	local schema = {}
+local function build_categories(defaults, schema)
+	local result = {}
 
-	for _, setting in ipairs(category.settings) do
-		local key = setting[1]
-		local label = setting[2]
+	for _, category in ipairs(categories) do
+		local entry = {
+			id = category.id,
+			label = category.label,
+			description = category.description,
+			options = {},
+		}
 
-		local default = defaults[category.id][key]
-
-		local rule = rules[
-		category.id .. "." .. key
-		] or {}
-
-		local kind = type(default)
-
-		if rule.enum then
-			kind = "enum"
-		elseif kind == "table" then
-			kind = "array"
+		for _, definition in ipairs(
+			category.settings
+		) do
+			entry.options[#entry.options + 1] =
+				build_option(
+					category.id,
+					definition,
+					defaults,
+					schema
+				)
 		end
 
-		local minimum = rule.min
-		local maximum = rule.max
-
-		if is_percentage(category.id, key) then
-			label = label .. " (%)"
-
-			minimum = minimum and minimum * 100
-			maximum = maximum and maximum * 100
-		end
-
-		table.insert(schema, {
-			key = key,
-			label = label,
-			kind = kind,
-
-			values = rule.enum,
-
-			min = minimum,
-			max = maximum,
-
-			default = to_display(
-				category.id,
-				key,
-				default
-			),
-		})
+		result[#result + 1] = entry
 	end
 
-	return schema
+	return result
 end
 
-local function open_category(category)
-	view.open_form({
-		title = "Duplicate Settings: "
-			.. category.label,
-
-		header = {
-			"Global configuration",
-			"Changes saved automatically",
-			config.get_path(),
-		},
-
-		schema = build_schema(category),
-
-		values = get_values(category),
-
-		validate = function(item, value)
-			return config.validate(
-				category.id,
-				item.key,
-				from_display(
-					category.id,
-					item.key,
-					value
-				)
-			)
-		end,
-
-		on_change = function(key, value)
-			return config.set(
-				category.id,
-				key,
-				from_display(
-					category.id,
-					key,
-					value
-				)
-			)
-		end,
-
-		on_reset = function(key)
-			local ok, err = config.reset(
-				category.id,
-				key
-			)
-
-			if not ok then
-				return nil, err
-			end
-
-			return get_values(category)
-		end,
-
-		on_reset_category = function()
-			local ok, err = config.reset(
-				category.id
-			)
-
-			if not ok then
-				return nil, err
-			end
-
-			return get_values(category)
-		end,
-
-		on_reset_all = function()
-			local ok, err = config.reset_all()
-
-			if not ok then
-				return nil, err
-			end
-
-			return get_values(category)
-		end,
-
-		reset_prompt =
-		"Reset all Duplicate Detection settings?",
-	})
-end
+-- Public API
 
 function M.open()
-	vim.ui.select(categories, {
-		prompt = "Duplicate Detection Settings",
+	local defaults = config.defaults()
+	local schema = config.schema()
 
-		format_item = function(category)
-			return string.format(
-				"%s (%d settings)",
-				category.label,
-				#category.settings
-			)
-		end,
-	}, function(category)
-		if category then
-			open_category(category)
-		end
-	end)
+	return settings.open({
+		title = "Duplicate Detection Settings",
+
+		categories = build_categories(
+			defaults,
+			schema
+		),
+
+		defaults = defaults,
+
+		adapter = {
+			get = config.get,
+			set = config.set,
+			reset = config.reset,
+
+			reset_category = function(category)
+				return config.reset(category)
+			end,
+
+			reset_all = config.reset_all,
+		},
+	})
 end
 
 return M
