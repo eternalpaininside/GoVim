@@ -8,14 +8,14 @@ local sequence = 0
 local notification_id = "go_duplicates_analysis"
 
 local function notify(message, level, options)
-	options = options or {}
-	options.title = "Duplicate Detection"
+    options = options or {}
+    options.title = "Duplicate Detection"
 
-	vim.notify(
-		tostring(message),
-		level or vim.log.levels.INFO,
-		options
-	)
+    Snacks.notifier.notify(
+        tostring(message),
+        level or vim.log.levels.INFO,
+        options
+    )
 end
 
 local function update_notification(task, stage)
@@ -33,7 +33,7 @@ local function update_notification(task, stage)
 		vim.log.levels.INFO,
 		{
 			id = notification_id,
-			timeout = false,
+			timeout = 2500,
 		}
 	)
 end

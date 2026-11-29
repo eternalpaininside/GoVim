@@ -114,26 +114,20 @@ local function configure_window(
 		fragment.first - 1
 	)
 
-	local title = string.format(
-		"%s: %s [%d-%d]",
-		side,
-		fragment.relative_path,
-		fragment.first,
-		fragment.last
-	)
+	api.nvim_win_set_config(window, {
+		title = ui.fit(
+			string.format(
+				"%s: %s [%d-%d]",
+				side,
+				fragment.relative_path,
+				fragment.first,
+				fragment.last
+			),
+			api.nvim_win_get_width(window) - 2
+		),
 
-	local function set_winbar()
-		if not api.nvim_win_is_valid(window) then
-			return
-		end
-
-		vim.wo[window].winbar = "%#Title# "
-			.. title:gsub("%%", "%%%%")
-	end
-
-	set_winbar()
-	vim.schedule(set_winbar)
-
+		title_pos = "center",
+	})
 	pcall(
 		vim.treesitter.start,
 		buffer,
@@ -271,20 +265,50 @@ function M.open(
 		return
 	end
 
-	local parent_tab = api.nvim_get_current_tabpage()
 	local parent_window = api.nvim_get_current_win()
+	local parent_hidden = false
 
-	vim.cmd("tabnew")
+	local width = math.floor((vim.o.columns - 8) / 2)
+	local height = math.floor(vim.o.lines * 0.8)
+	local row = math.floor((vim.o.lines - height) / 2)
+	local col = math.floor(
+		(vim.o.columns - width * 2 - 4) / 2
+	)
 
-	local tab = api.nvim_get_current_tabpage()
+	local function create_window(fragment, offset)
+		local buffer = create_buffer(fragment)
 
-	local left_window = api.nvim_get_current_win()
-	local initial_buffer = api.nvim_get_current_buf()
+		local window = api.nvim_open_win(
+			buffer,
+			false,
+			{
+				relative = "editor",
+				width = width,
+				height = height,
+				row = row,
+				col = col + offset,
 
-	vim.cmd("rightbelow vsplit")
+				style = "minimal",
+				border = "rounded",
+				zindex = 200,
 
-	local right_window = api.nvim_get_current_win()
+				title = ui.fit(
+					fragment.relative_path,
+					width - 2
+				),
 
+				title_pos = "center",
+			}
+		)
+
+		return window, buffer
+	end
+
+	local left_window, left_buffer =
+		create_window(left, 0)
+
+	local right_window, right_buffer =
+		create_window(right, width + 2)
 	local state = {
 		left = left,
 		right = right,
@@ -292,15 +316,14 @@ function M.open(
 		left_window = left_window,
 		right_window = right_window,
 
-		left_buffer = nil,
-		right_buffer = nil,
+		left_buffer = left_buffer,
+		right_buffer = right_buffer,
 
 		closed = false,
 	}
 
 	local function valid()
 		return not state.closed
-			and api.nvim_tabpage_is_valid(tab)
 			and api.nvim_win_is_valid(left_window)
 			and api.nvim_win_is_valid(right_window)
 	end
@@ -310,37 +333,26 @@ function M.open(
 			return true
 		end
 
-		for _, buffer in ipairs({
-			state.left_buffer,
-			state.right_buffer,
-		}) do
-			if api.nvim_buf_is_valid(buffer) then
-				vim.bo[buffer].modified = false
-			end
-		end
-
-		if api.nvim_tabpage_is_valid(tab) then
-			local number =
-				api.nvim_tabpage_get_number(tab)
-
-			local ok, err = pcall(
-				vim.cmd,
-				"tabclose " .. number
-			)
-
-			if not ok then
-				notify(err, vim.log.levels.ERROR)
-				return false
-			end
-		end
-
 		state.closed = true
 
-		if api.nvim_tabpage_is_valid(parent_tab) then
-			api.nvim_set_current_tabpage(parent_tab)
+		for _, window in ipairs({
+			left_window,
+			right_window,
+		}) do
+			if api.nvim_win_is_valid(window) then
+				api.nvim_win_close(window, true)
+			end
 		end
 
 		if api.nvim_win_is_valid(parent_window) then
+			if parent_hidden then
+				api.nvim_win_set_config(parent_window, {
+					hide = false,
+				})
+
+				parent_hidden = false
+			end
+
 			api.nvim_set_current_win(parent_window)
 		end
 
@@ -566,15 +578,18 @@ function M.open(
 
 	render()
 
-	if api.nvim_buf_is_valid(initial_buffer)
-		and api.nvim_buf_get_name(initial_buffer) == ""
-		and not vim.bo[initial_buffer].modified
-		and #vim.fn.win_findbuf(initial_buffer) == 0 then
-		pcall(
-			api.nvim_buf_delete,
-			initial_buffer,
-			{ force = true }
+	if api.nvim_win_is_valid(parent_window) then
+		local config = api.nvim_win_get_config(
+			parent_window
 		)
+
+		if config.relative ~= "" then
+			api.nvim_win_set_config(parent_window, {
+				hide = true,
+			})
+
+			parent_hidden = true
+		end
 	end
 
 	return {
