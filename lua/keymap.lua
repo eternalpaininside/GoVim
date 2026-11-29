@@ -692,3 +692,11 @@ end, { desc = "Project statistics settings" })
 map("n", "<leader>dd", function()
 	require("go_tools.duplicates").open()
 end, { desc = "Duplicate Detection" })
+
+vim.api.nvim_create_user_command(
+	"DuplicateCancel",
+	function()
+		require("go_tools.duplicates").cancel()
+	end,
+	{}
+)

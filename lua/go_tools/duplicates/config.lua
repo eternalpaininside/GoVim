@@ -11,10 +11,10 @@ local defaults = {
 		structural = true,
 		similar = true,
 
-		min_tokens = 30,
-		min_lines = 5,
+		min_tokens = 60,
+		min_lines = 10,
 
-		threshold = 0.8,
+		threshold = 0.85,
 		qgram_size = 3,
 
 		allow_same_file = true,
