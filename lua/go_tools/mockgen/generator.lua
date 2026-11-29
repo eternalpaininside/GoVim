@@ -95,7 +95,7 @@ function M.create_options(entries)
 		auto_format = defaults.auto_format,
 		overwrite = defaults.overwrite,
 		autosave = defaults.autosave,
-		interface_assertions = defaults.interface_assertions ~= true,
+		interface_assertions = defaults.interface_assertions == true,
 	}
 end
 
