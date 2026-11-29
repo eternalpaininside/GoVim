@@ -1,8 +1,6 @@
-local M = {}
+local config = require("core.config")
 
-local storage = require("core.config.storage")
-
-M.schema = {
+local schema = {
 	{
 		key = "include_tests",
 		label = "Include tests",
@@ -86,12 +84,25 @@ M.schema = {
 		label = "Maximum history size",
 		kind = "string",
 		default = "0",
+
+		numeric = {
+			coerce = true,
+			integer = true,
+			min = 0,
+		},
 	},
 	{
 		key = "batch_size",
 		label = "Files per batch",
 		kind = "string",
 		default = "25",
+
+		numeric = {
+			coerce = true,
+			integer = true,
+			min = 1,
+			max = 1000,
+		},
 	},
 	{
 		key = "default_tab",
@@ -130,212 +141,30 @@ M.schema = {
 		label = "Excluded directories",
 		kind = "array",
 		default = {},
+		element = {
+			kind = "string",
+			allow_empty = false,
+		},
 	},
 	{
 		key = "excluded_extensions",
 		label = "Excluded extensions",
 		kind = "array",
 		default = {},
+		element = {
+			kind = "string",
+			allow_empty = false,
+		},
 	},
 }
 
-local directory = vim.fs.joinpath(
-	vim.fn.stdpath("data"),
-	"project_statistics"
-)
+return config.new({
+	title = "Project Statistics",
 
-local path = vim.fs.joinpath(
-	directory,
-	"config.json"
-)
+	directory = vim.fs.joinpath(
+		vim.fn.stdpath("data"),
+		"project_statistics"
+	),
 
-local index = {}
-
-for _, item in ipairs(M.schema) do
-	index[item.key] = item
-end
-
-function M.defaults()
-	local result = {}
-
-	for _, item in ipairs(M.schema) do
-		result[item.key] = vim.deepcopy(item.default)
-	end
-
-	return result
-end
-
-local values = M.defaults()
-
-function M.validate(item, value)
-	if item.key == "batch_size"
-		or item.key == "max_history" then
-		local number = tonumber(value)
-
-		if not number or number % 1 ~= 0 then
-			return false
-		end
-
-		if item.key == "batch_size" then
-			return number >= 1 and number <= 1000
-		end
-
-		return number >= 0
-	end
-
-	if item.kind == "boolean" then
-		return type(value) == "boolean"
-	end
-
-	if item.kind == "string" then
-		return type(value) == "string"
-	end
-
-	if item.kind == "enum" then
-		return vim.tbl_contains(item.values, value)
-	end
-
-	if item.kind == "array" then
-		if type(value) ~= "table"
-			or not vim.islist(value) then
-			return false
-		end
-
-		for _, entry in ipairs(value) do
-			if type(entry) ~= "string"
-				or entry == "" then
-				return false
-			end
-		end
-
-		return true
-	end
-
-	return false
-end
-
-M.read_json = storage.read
-M.write_json = storage.write
-
-function M.load()
-	if vim.fn.filereadable(path) ~= 1 then
-		return true
-	end
-
-	local data, err = M.read_json(path)
-
-	if not data then
-		return nil, err
-	end
-
-	local loaded = M.defaults()
-
-	for _, item in ipairs(M.schema) do
-		local value = data[item.key]
-
-		if value ~= nil and M.validate(item, value) then
-			loaded[item.key] = vim.deepcopy(value)
-		end
-	end
-
-	values = loaded
-
-	return true
-end
-
-function M.get()
-	return vim.deepcopy(values)
-end
-
-function M.set(key, value)
-	local item = index[key]
-
-	if not item or not M.validate(item, value) then
-		return nil, "Invalid setting: " .. key
-	end
-
-	local updated = M.get()
-
-	updated[key] = vim.deepcopy(value)
-
-	local ok, err = M.write_json(path, updated)
-
-	if not ok then
-		return nil, err
-	end
-
-	values = updated
-
-	return true
-end
-
-function M.reset(key)
-	local item = index[key]
-
-	if not item then
-		return nil, "Unknown setting"
-	end
-
-	return M.set(key, vim.deepcopy(item.default))
-end
-
-function M.reset_many(keys)
-	local updated = M.get()
-
-	for _, key in ipairs(keys) do
-		local item = index[key]
-
-		if not item then
-			return nil, "Unknown setting: " .. key
-		end
-
-		updated[key] = vim.deepcopy(
-			item.default
-		)
-	end
-
-	local ok, err = M.write_json(
-		path,
-		updated
-	)
-
-	if not ok then
-		return nil, err
-	end
-
-	values = updated
-
-	return true
-end
-
-function M.reset_all()
-	local updated = M.defaults()
-
-	local ok, err = M.write_json(path, updated)
-
-	if not ok then
-		return nil, err
-	end
-
-	values = updated
-
-	return true
-end
-
-function M.get_directory()
-	return directory
-end
-
-function M.get_path()
-	return path
-end
-
-local ok, err = M.load()
-
-if not ok then
-	vim.notify(err, vim.log.levels.WARN, {
-		title = "Project Statistics",
-	})
-end
-
-return M
+	schema = schema,
+})
