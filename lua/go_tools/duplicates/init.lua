@@ -164,4 +164,15 @@ function M.open(path)
 	end
 end
 
+function M.open_settings()
+	local ok, err = M.setup()
+
+	if not ok then
+		notify(err, vim.log.levels.ERROR)
+		return
+	end
+
+	require("go_tools.duplicates.ui.config").open()
+end
+
 return M

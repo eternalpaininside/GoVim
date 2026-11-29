@@ -198,6 +198,10 @@ local function render(state)
 			"muted"
 		)
 
+		if state.on_reset_category then
+			add("  X Reset category", "muted")
+		end
+
 		add("  q Close", "muted")
 	end
 
@@ -255,7 +259,9 @@ local function move(state, direction)
 end
 
 local function update(state, item, value)
-	if not config.validate(item, value) then
+	local validator = state.validate or config.validate
+
+	if not validator(item, value) then
 		notify("Invalid value", vim.log.levels.WARN)
 		return
 	end
@@ -325,6 +331,38 @@ local function edit(state)
 				apply(selected)
 			end
 		end)
+	elseif item.kind == "number" then
+		local prompt = item.label
+
+		if item.min and item.max then
+			prompt = prompt .. string.format(
+				" [%g-%g]",
+				item.min,
+				item.max
+			)
+		end
+
+		vim.ui.input({
+			prompt = prompt .. ": ",
+			default = tostring(value),
+		}, function(input)
+			if input == nil then
+				return
+			end
+
+			local number = tonumber(vim.trim(input))
+
+			if not number then
+				notify(
+					"Invalid number",
+					vim.log.levels.WARN
+				)
+
+				return
+			end
+
+			apply(number)
+		end)
 	elseif item.kind == "string" then
 		vim.ui.input({
 			prompt = item.label .. ": ",
@@ -372,6 +410,8 @@ function M.open_form(options)
 		values = vim.deepcopy(options.values),
 		on_change = options.on_change,
 		on_generate = options.on_generate,
+		on_reset_category = options.on_reset_category,
+		validate = options.validate,
 		index = 1,
 	}
 
@@ -445,6 +485,33 @@ function M.open_form(options)
 		end)
 	end
 
+	if options.on_reset_category then
+		map("X", function()
+			vim.ui.select({
+				"Cancel",
+				"Reset category",
+			}, {
+				prompt = "Reset selected category?",
+			}, function(choice)
+				if choice ~= "Reset category" then
+					return
+				end
+
+				local values, err =
+					options.on_reset_category()
+
+				if not values then
+					notify(err, vim.log.levels.ERROR)
+					return
+				end
+
+				state.values = values
+
+				render(state)
+			end)
+		end)
+	end
+
 	if options.on_reset then
 		map("r", function()
 			local item = state.schema[state.index]
@@ -474,7 +541,8 @@ function M.open_form(options)
 				"Cancel",
 				"Reset all settings",
 			}, {
-				prompt = "Reset Mock Generator settings?",
+				prompt = options.reset_prompt
+					or "Reset " .. state.title .. "?",
 			}, function(choice)
 				if choice ~= "Reset all settings" then
 					return
