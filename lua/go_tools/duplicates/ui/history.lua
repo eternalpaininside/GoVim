@@ -1,9 +1,9 @@
 local M = {}
 
 local ui = require("go_tools.duplicates.ui")
-local history = require("go_tools.duplicates.history")
+local history = require("go_tools.duplicates.storage.history")
 local config = require("go_tools.duplicates.config")
-local export = require("go_tools.duplicates.export")
+local export = require("go_tools.duplicates.storage.export")
 
 M.sorts = {
 	"date",

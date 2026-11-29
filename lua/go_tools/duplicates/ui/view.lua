@@ -2,19 +2,19 @@ local M = {}
 
 local ui = require("go_tools.duplicates.ui")
 local groups_view = require(
-	"go_tools.duplicates.groups_view"
+	"go_tools.duplicates.ui.groups"
 )
 local files_view = require(
-	"go_tools.duplicates.files_view"
+	"go_tools.duplicates.ui.files"
 )
 local packages_view = require(
-	"go_tools.duplicates.packages_view"
+	"go_tools.duplicates.ui.packages"
 )
 local history_view = require(
-	"go_tools.duplicates.history_view"
+	"go_tools.duplicates.ui.history"
 )
 local comparison_view = require(
-	"go_tools.duplicates.comparison_view"
+	"go_tools.duplicates.ui.comparison"
 )
 
 local function project_name(root)

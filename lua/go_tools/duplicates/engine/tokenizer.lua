@@ -1,7 +1,7 @@
 local M = {}
 
 local scanner = require(
-	"go_tools.duplicates.scanner"
+	"go_tools.duplicates.engine.scanner"
 )
 
 local literal_types = {

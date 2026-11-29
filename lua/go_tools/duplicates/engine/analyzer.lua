@@ -3,13 +3,13 @@ local M = {}
 local uv = vim.uv or vim.loop
 
 local config = require("go_tools.duplicates.config")
-local scanner = require("go_tools.duplicates.scanner")
-local cache_module = require("go_tools.duplicates.cache")
-local detector = require("go_tools.duplicates.detector")
-local similarity = require("go_tools.duplicates.similarity")
-local grouping = require("go_tools.duplicates.grouping")
-local statistics = require("go_tools.duplicates.statistics")
-local history = require("go_tools.duplicates.history")
+local scanner = require("go_tools.duplicates.engine.scanner")
+local cache_module = require("go_tools.duplicates.storage.cache")
+local detector = require("go_tools.duplicates.engine.detector")
+local similarity = require("go_tools.duplicates.engine.similarity")
+local grouping = require("go_tools.duplicates.engine.grouping")
+local statistics = require("go_tools.duplicates.engine.statistics")
+local history = require("go_tools.duplicates.storage.history")
 
 local initialized = false
 

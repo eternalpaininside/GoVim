@@ -1,11 +1,11 @@
 local M = {}
 
 local tokenizer = require(
-	"go_tools.duplicates.tokenizer"
+	"go_tools.duplicates.engine.tokenizer"
 )
 
 local scanner = require(
-	"go_tools.duplicates.scanner"
+	"go_tools.duplicates.engine.scanner"
 )
 
 local VERSION = 1

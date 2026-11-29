@@ -1,7 +1,7 @@
 local M = {}
 
 local history = require(
-    "go_tools.duplicates.history"
+    "go_tools.duplicates.storage.history"
 )
 
 local function number(value)

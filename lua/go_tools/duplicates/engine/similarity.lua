@@ -127,7 +127,7 @@ function M.compare(left, right, threshold)
 end
 
 local fingerprint = require(
-	"go_tools.duplicates.fingerprint"
+	"go_tools.duplicates.engine.fingerprint"
 )
 
 function M.histogram(keys)
@@ -269,7 +269,7 @@ function M.is_candidate(left, right, threshold)
 end
 
 local normalizer = require(
-	"go_tools.duplicates.normalizer"
+	"go_tools.duplicates.engine.normalizer"
 )
 
 local defaults = {

@@ -1,11 +1,11 @@
 local M = {}
 
 local normalizer = require(
-    "go_tools.duplicates.normalizer"
+    "go_tools.duplicates.engine.normalizer"
 )
 
 local fingerprint = require(
-    "go_tools.duplicates.fingerprint"
+    "go_tools.duplicates.engine.fingerprint"
 )
 
 local defaults = {

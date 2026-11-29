@@ -1,7 +1,7 @@
 local M = {}
 
 local ui = require("go_tools.duplicates.ui")
-local files_view = require("go_tools.duplicates.files_view")
+local files_view = require("go_tools.duplicates.ui.files")
 
 M.filters = files_view.filters
 

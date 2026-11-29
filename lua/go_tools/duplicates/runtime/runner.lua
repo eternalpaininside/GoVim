@@ -180,7 +180,7 @@ local function start_worker()
 
             vim.opt.runtimepath = runtimepath
 
-            require("go_tools.duplicates.worker")
+            require("go_tools.duplicates.runtime.worker")
                 .setup(1)
 
             return true
@@ -280,7 +280,7 @@ function M.run(root, complete)
 		job,
 		"nvim_exec_lua",
 		[[
-            require("go_tools.duplicates.worker")
+            require("go_tools.duplicates.runtime.worker")
                 .analyze(...)
         ]],
 		{
@@ -359,7 +359,7 @@ function M.clear_cache(root)
 		worker,
 		"nvim_exec_lua",
 		[[
-            require("go_tools.duplicates.worker")
+            require("go_tools.duplicates.runtime.worker")
                 .clear_cache(...)
         ]],
 		{ root }
