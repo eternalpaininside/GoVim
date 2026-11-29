@@ -124,7 +124,7 @@ function M.analyze(context, callback)
 			if callback then
 				callback(result.stdout or "", context)
 			else
-				require("pprof_view").open(
+				require("pprof.view").open(
 					context.benchmark,
 					result.stdout or "",
 					context
@@ -218,7 +218,7 @@ local function run(benchmark, cwd, kind)
 				return
 			end
 
-			local history = require("pprof_history")
+			local history = require("pprof.history")
 
 			if history.save(context) then
 				history.cleanup(

@@ -176,7 +176,7 @@ function M.compare()
 
 	select_result("Select baseline", function(baseline)
 		select_result("Select comparison", function(candidate)
-			require("benchmarks.benchstat_view").open(
+			require("benchmark.benchstat_view").open(
 				baseline,
 				candidate
 			)

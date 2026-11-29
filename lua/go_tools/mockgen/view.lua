@@ -1,6 +1,7 @@
 local M = {}
 
 local config = require("go_tools.mockgen.config")
+local ui = require("core.ui.functional")
 
 local namespace = vim.api.nvim_create_namespace(
 	"go_mockgen_view"
@@ -205,32 +206,13 @@ local function render(state)
 		add("  q Close", "muted")
 	end
 
-	vim.bo[buf].modifiable = true
-
-	vim.api.nvim_buf_set_lines(
-		buf, 0, -1, false, lines
+	ui.render_buffer(
+		buf,
+		namespace,
+		lines,
+		marks,
+		"GoMockgen_"
 	)
-
-	vim.api.nvim_buf_clear_namespace(
-		buf, namespace, 0, -1
-	)
-
-	for _, mark in ipairs(marks) do
-		if mark.last > mark.first then
-			vim.api.nvim_buf_set_extmark(
-				buf,
-				namespace,
-				mark.row,
-				mark.first,
-				{
-					end_col = mark.last,
-					hl_group = "GoMockgen_" .. mark.color,
-				}
-			)
-		end
-	end
-
-	vim.bo[buf].modifiable = false
 
 	local row
 

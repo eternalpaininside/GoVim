@@ -4,6 +4,7 @@ local config = require("coverage.config").statistics
 local namespace = vim.api.nvim_create_namespace(
 	"go_coverage_view"
 )
+local ui = require("core.ui.functional")
 
 local colors = {
 	title = "#7aa2f7",
@@ -493,31 +494,13 @@ local function render(state)
 
 	add("")
 
-	vim.bo[buf].modifiable = true
-
-	vim.api.nvim_buf_set_lines(
-		buf, 0, -1, false, lines
+	ui.render_buffer(
+		buf,
+		namespace,
+		lines,
+		highlights,
+		"GoCoverageView_"
 	)
-
-	vim.api.nvim_buf_clear_namespace(
-		buf, namespace, 0, -1
-	)
-
-	for _, hl in ipairs(highlights) do
-		vim.api.nvim_buf_set_extmark(
-			buf,
-			namespace,
-			hl.row,
-			hl.start_col,
-			{
-				end_col = hl.end_col,
-				hl_group = "GoCoverageView_"
-					.. hl.color,
-			}
-		)
-	end
-
-	vim.bo[buf].modifiable = false
 
 	state.row_map = row_map
 	state.first_row = first_row

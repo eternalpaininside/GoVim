@@ -1,5 +1,6 @@
 local M = {}
 
+local ui = require("core.ui.functional")
 local ns = vim.api.nvim_create_namespace("benchstat_view")
 
 local metrics = {
@@ -413,30 +414,12 @@ local function render(win, baseline, candidate, metadata, sections)
 	add("r: Raw output    q: Close", "BenchstatHeader")
 	add()
 
-	vim.bo[buf].modifiable = true
-
-	vim.api.nvim_buf_clear_namespace(
-		buf, ns, 0, -1
+	ui.render_buffer(
+		buf,
+		ns,
+		lines,
+		highlights
 	)
-
-	vim.api.nvim_buf_set_lines(
-		buf, 0, -1, false, lines
-	)
-
-	for _, hl in ipairs(highlights) do
-		vim.api.nvim_buf_set_extmark(
-			buf,
-			ns,
-			hl.row,
-			hl.start_col,
-			{
-				end_col = hl.end_col,
-				hl_group = hl.group,
-			}
-		)
-	end
-
-	vim.bo[buf].modifiable = false
 end
 
 local function show_raw(output)

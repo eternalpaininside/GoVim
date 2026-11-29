@@ -1,5 +1,7 @@
 local M = {}
 
+local ui = require("core.ui.functional")
+
 local ns = vim.api.nvim_create_namespace("pprof_view")
 
 local function setup_highlights()
@@ -536,7 +538,7 @@ local function render(
 		"f: Toggle Runtime",
 	}
 
-	if require("pprof_metrics").available(context) then
+	if require("pprof.metrics").available(context) then
 		table.insert(actions, "m: Switch metric")
 	end
 
@@ -551,30 +553,12 @@ local function render(
 
 	-- Buffer
 
-	vim.bo[buf].modifiable = true
-
-	vim.api.nvim_buf_clear_namespace(
-		buf, ns, 0, -1
+	ui.render_buffer(
+		buf,
+		ns,
+		lines,
+		highlights
 	)
-
-	vim.api.nvim_buf_set_lines(
-		buf, 0, -1, false, lines
-	)
-
-	for _, hl in ipairs(highlights) do
-		vim.api.nvim_buf_set_extmark(
-			buf,
-			ns,
-			hl.row,
-			hl.start_col,
-			{
-				end_col = hl.end_col,
-				hl_group = hl.group,
-			}
-		)
-	end
-
-	vim.bo[buf].modifiable = false
 end
 
 -- Public API
@@ -675,7 +659,7 @@ function M.open(benchmark, output, context)
 			return
 		end
 
-		require("pprof_metrics").select(
+		require("pprof.metrics").select(
 			context,
 			function(updated)
 				switching = true
@@ -721,7 +705,7 @@ function M.open(benchmark, output, context)
 			return
 		end
 
-		require("pprof_source").open(
+		require("pprof.source").open(
 			context,
 			item,
 			win.win
