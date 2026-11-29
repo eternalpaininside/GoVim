@@ -93,17 +93,17 @@ function M.delta(value)
 		.. M.number(value)
 end
 
-function M.bar(value, maximum, width)
-	local ratio = maximum > 0
-		and value / maximum
-		or 0
+function M.bar(value, maximum, width, filled_char, empty_char)
+    local ratio = maximum > 0
+        and value / maximum
+        or 0
 
-	ratio = math.max(0, math.min(1, ratio))
+    ratio = math.max(0, math.min(1, ratio))
 
-	local filled = math.floor(ratio * width + 0.5)
+    local filled = math.floor(ratio * width + 0.5)
 
-	return string.rep("█", filled)
-		.. string.rep("░", width - filled)
+    return string.rep(filled_char or "█", filled)
+        .. string.rep(empty_char or "░", width - filled)
 end
 
 function M.new(width)

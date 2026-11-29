@@ -63,57 +63,10 @@ local function format_percent(stats)
 	)
 end
 
+local fit = ui.fit
+
 local function progress_bar(percent, width)
-	local filled = math.floor(
-		percent / 100 * width + 0.5
-	)
-
-	filled = math.max(
-		0,
-		math.min(width, filled)
-	)
-
-	return string.rep("━", filled)
-		.. string.rep("─", width - filled)
-end
-
-local function fit(text, width)
-	local result = ""
-
-	for i = 0, vim.fn.strchars(text) - 1 do
-		local char = vim.fn.strcharpart(
-			text, i, 1
-		)
-
-		if vim.fn.strdisplaywidth(
-				result .. char
-			) > width then
-			break
-		end
-
-		result = result .. char
-	end
-
-	if result ~= text and width > 1 then
-		while vim.fn.strdisplaywidth(result)
-			>= width do
-			result = vim.fn.strcharpart(
-				result,
-				0,
-				vim.fn.strchars(result) - 1
-			)
-		end
-
-		result = result .. "…"
-	end
-
-	return result .. string.rep(
-		" ",
-		math.max(
-			0,
-			width - vim.fn.strdisplaywidth(result)
-		)
-	)
+    return ui.bar(percent, 100, width, "━", "─")
 end
 
 local function get_children(node)

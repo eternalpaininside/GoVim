@@ -175,44 +175,10 @@ local function parse(output)
 	return metadata, sections
 end
 
-local function display_width(text)
-	return vim.fn.strdisplaywidth(text)
-end
-
-local function truncate(text, width)
-	if display_width(text) <= width then
-		return text
-	end
-
-	local result = ""
-
-	for i = 0, vim.fn.strchars(text) - 1 do
-		local char = vim.fn.strcharpart(text, i, 1)
-
-		if display_width(result .. char) >= width then
-			break
-		end
-
-		result = result .. char
-	end
-
-	return result .. "…"
-end
-
-local function align_left(text, width)
-	text = truncate(text, width)
-
-	return text .. string.rep(
-		" ", math.max(0, width - display_width(text))
-	)
-end
+local align_left = ui.fit
 
 local function align_right(text, width)
-	text = truncate(text, width)
-
-	return string.rep(
-		" ", math.max(0, width - display_width(text))
-	) .. text
+    return ui.fit(text, width, true)
 end
 
 local function delta_highlight(delta)

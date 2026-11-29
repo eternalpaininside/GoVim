@@ -32,33 +32,7 @@ local function notify(message, level)
 	})
 end
 
-local function fit(value, width)
-	local text = tostring(value)
-
-	if width <= 0 then
-		return ""
-	end
-
-	if vim.fn.strdisplaywidth(text) > width then
-		while vim.fn.strdisplaywidth(text) >= width do
-			text = vim.fn.strcharpart(
-				text,
-				0,
-				vim.fn.strchars(text) - 1
-			)
-		end
-
-		text = text .. "…"
-	end
-
-	return text .. string.rep(
-		" ",
-		math.max(
-			0,
-			width - vim.fn.strdisplaywidth(text)
-		)
-	)
-end
+local fit = ui.fit
 
 local function format_value(value)
 	if type(value) == "boolean" then
