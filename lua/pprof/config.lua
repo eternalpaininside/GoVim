@@ -1,5 +1,7 @@
 local M = {}
 
+local storage = require("core.config.storage")
+
 local path = vim.fn.stdpath("data")
 	.. "/pprof/config.json"
 
@@ -136,24 +138,14 @@ end
 function M.load()
 	local config = vim.deepcopy(defaults)
 
-	if vim.fn.filereadable(path) ~= 1 then
+	if not storage.exists(path) then
 		return config
 	end
 
-	local ok, saved = pcall(function()
-		return vim.json.decode(
-			table.concat(
-				vim.fn.readfile(path),
-				"\n"
-			)
-		)
-	end)
+	local saved, err = storage.read(path)
 
-	if not ok or type(saved) ~= "table" then
-		notify(
-			"Invalid configuration file",
-			vim.log.levels.WARN
-		)
+	if not saved then
+		notify(err, vim.log.levels.WARN)
 
 		return config
 	end
@@ -173,22 +165,10 @@ function M.load()
 end
 
 function M.save(config)
-	vim.fn.mkdir(
-		vim.fs.dirname(path),
-		"p"
-	)
+	local ok, err = storage.write(path, config)
 
-	local ok, result = pcall(
-		vim.fn.writefile,
-		{ vim.json.encode(config) },
-		path
-	)
-
-	if not ok or result ~= 0 then
-		notify(
-			"Cannot save configuration",
-			vim.log.levels.ERROR
-		)
+	if not ok then
+		notify(err, vim.log.levels.ERROR)
 
 		return false
 	end

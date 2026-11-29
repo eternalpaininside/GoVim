@@ -1,5 +1,7 @@
 local M = {}
 
+local storage = require("core.config.storage")
+
 M.schema = {
 	{
 		key = "directory",
@@ -133,49 +135,8 @@ function M.validate(item, value)
 	return false
 end
 
-function M.read_json(file)
-	local ok, result = pcall(function()
-		return vim.json.decode(
-			table.concat(vim.fn.readfile(file), "\n")
-		)
-	end)
-
-	if not ok or type(result) ~= "table" then
-		return nil, "Cannot read JSON: " .. file
-	end
-
-	return result
-end
-
-function M.write_json(file, data)
-	local temporary = file
-		.. ".tmp-"
-		.. tostring(vim.uv.os_getpid())
-
-	local ok, err = pcall(function()
-		vim.fn.mkdir(vim.fs.dirname(file), "p")
-
-		local encoded = vim.json.encode(data)
-
-		if vim.fn.writefile({ encoded }, temporary) ~= 0 then
-			error("Cannot write JSON")
-		end
-
-		local renamed, rename_error =
-			vim.uv.fs_rename(temporary, file)
-
-		if not renamed then
-			error(rename_error)
-		end
-	end)
-
-	if not ok then
-		vim.fn.delete(temporary)
-		return nil, tostring(err)
-	end
-
-	return true
-end
+M.read_json = storage.read
+M.write_json = storage.write
 
 function M.load()
 	if vim.fn.filereadable(path) ~= 1 then
