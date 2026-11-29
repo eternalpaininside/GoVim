@@ -1,6 +1,6 @@
 local M = {}
 
-local uv = vim.uv or vim.loop
+local core = require("core.config")
 
 local config_path = vim.fn.stdpath("data")
 	.. "/duplicates/config.json"
@@ -139,9 +139,6 @@ local rules = {
 	},
 }
 
-local state = vim.deepcopy(defaults)
-local listeners = {}
-
 local function validate(section, key, value)
 	local category = defaults[section]
 
@@ -207,264 +204,23 @@ local function validate(section, key, value)
 	return true
 end
 
-local function notify(section, key, value)
-	for _, callback in ipairs(
-		vim.list_extend({}, listeners)
-	) do
-		local ok, err = pcall(
-			callback,
-			section,
-			key,
-			vim.deepcopy(value)
-		)
+M = core.nested({
+	title = "Duplicate Detection",
+	path = config_path,
 
-		if not ok then
-			vim.notify(
-				tostring(err),
-				vim.log.levels.ERROR
-			)
-		end
-	end
-end
+	defaults = defaults,
+	validate = validate,
 
-local function atomic_write(path, content)
-	vim.fn.mkdir(
-		vim.fs.dirname(path),
-		"p"
-	)
-
-	local temporary = path
-		.. "."
-		.. tostring(uv.hrtime())
-		.. ".tmp"
-
-	local file, err = io.open(temporary, "wb")
-
-	if not file then
-		return nil, err
-	end
-
-	local written, write_error =
-		file:write(content)
-
-	local closed, close_error = file:close()
-
-	if not written or not closed then
-		os.remove(temporary)
-
-		return nil, write_error or close_error
-	end
-
-	local renamed, rename_error =
-		os.rename(temporary, path)
-
-	if not renamed then
-		os.remove(temporary)
-		return nil, rename_error
-	end
-
-	return true
-end
-
-function M.get_path()
-	return config_path
-end
-
-function M.defaults()
-	return vim.deepcopy(defaults)
-end
+	section_reset = true,
+	emit_state = true,
+})
 
 function M.schema()
 	return vim.deepcopy(rules)
 end
 
-function M.validate(section, key, value)
-	return validate(section, key, value)
-end
-
-function M.get(section, key)
-	if not section then
-		return vim.deepcopy(state)
-	end
-
-	if not state[section] then
-		return nil
-	end
-
-	if not key then
-		return vim.deepcopy(state[section])
-	end
-
-	return vim.deepcopy(state[section][key])
-end
-
-function M.save()
-	local ok, content = pcall(
-		vim.json.encode,
-		state
-	)
-
-	if not ok then
-		return nil, content
-	end
-
-	return atomic_write(config_path, content)
-end
-
-function M.load()
-	local file = io.open(config_path, "rb")
-
-	if not file then
-		return true
-	end
-
-	local content = file:read("*a")
-	file:close()
-
-	local ok, decoded = pcall(
-		vim.json.decode,
-		content
-	)
-
-	if not ok or type(decoded) ~= "table" then
-		return nil, "Invalid configuration file"
-	end
-
-	local loaded = vim.deepcopy(defaults)
-
-	for section, category in pairs(decoded) do
-		if defaults[section]
-			and type(category) == "table" then
-			for key, value in pairs(category) do
-				if validate(section, key, value) then
-					loaded[section][key] =
-						vim.deepcopy(value)
-				end
-			end
-		end
-	end
-
-	state = loaded
-
-	notify(nil, nil, state)
-
-	return true
-end
-
-local function commit(next_state, section, key, value)
-	local previous = state
-
-	state = next_state
-
-	local ok, err = M.save()
-
-	if not ok then
-		state = previous
-		return nil, err
-	end
-
-	notify(section, key, value)
-
-	return true
-end
-
-function M.set(section, key, value)
-	local valid, err = validate(
-		section,
-		key,
-		value
-	)
-
-	if not valid then
-		return nil, err
-	end
-
-	local next_state = vim.deepcopy(state)
-
-	next_state[section][key] =
-		vim.deepcopy(value)
-
-	return commit(
-		next_state,
-		section,
-		key,
-		value
-	)
-end
-
-function M.reset(section, key)
-	if not defaults[section] then
-		return nil, "Unknown section"
-	end
-
-	if key then
-		if defaults[section][key] == nil then
-			return nil, "Unknown setting"
-		end
-
-		return M.set(
-			section,
-			key,
-			defaults[section][key]
-		)
-	end
-
-	local next_state = vim.deepcopy(state)
-
-	next_state[section] =
-		vim.deepcopy(defaults[section])
-
-	return commit(
-		next_state,
-		section,
-		nil,
-		next_state[section]
-	)
-end
-
-function M.reset_all()
-	local next_state = vim.deepcopy(defaults)
-
-	return commit(
-		next_state,
-		nil,
-		nil,
-		next_state
-	)
-end
-
-function M.subscribe(callback)
-	assert(
-		type(callback) == "function",
-		"Expected callback"
-	)
-
-	table.insert(listeners, callback)
-
-	return function()
-		for i, listener in ipairs(listeners) do
-			if listener == callback then
-				table.remove(listeners, i)
-				return
-			end
-		end
-	end
-end
-
-function M.setup(options)
-	options = options or {}
-
-	if options.path then
-		config_path = options.path
-	end
-
-	state = vim.deepcopy(defaults)
-
-	return M.load()
-end
-
 function M.scanner_options()
-	local scope = state.scope
+	local scope = M.get("scope")
 
 	return {
 		ignore_tests = scope.ignore_tests,
@@ -473,28 +229,27 @@ function M.scanner_options()
 		ignore_hidden = scope.ignore_hidden,
 
 		excluded_directories =
-			vim.deepcopy(scope.excluded_directories),
+			scope.excluded_directories,
 
 		excluded_files =
-			vim.deepcopy(scope.excluded_files),
+			scope.excluded_files,
 	}
 end
 
 function M.detector_options(mode)
-	local options = vim.deepcopy(
-		state.normalization
-	)
+	local options = M.get("normalization")
+	local detection = M.get("detection")
 
 	options.mode = mode or "structural"
 
 	options.min_tokens =
-		state.detection.min_tokens
+		detection.min_tokens
 
 	options.min_lines =
-		state.detection.min_lines
+		detection.min_lines
 
 	options.allow_same_file =
-		state.detection.allow_same_file
+		detection.allow_same_file
 
 	return options
 end
@@ -502,28 +257,31 @@ end
 function M.similarity_options()
 	local options = M.detector_options()
 
+	local detection = M.get("detection")
+	local scope = M.get("scope")
+
 	options.mode = nil
 
 	options.threshold =
-		state.detection.threshold
+		detection.threshold
 
 	options.qgram_size =
-		state.detection.qgram_size
+		detection.qgram_size
 
 	options.include_functions =
-		state.scope.include_functions
+		scope.include_functions
 
 	options.include_methods =
-		state.scope.include_methods
+		scope.include_methods
 
 	options.include_anonymous =
-		state.scope.include_anonymous
+		scope.include_anonymous
 
 	options.include_blocks =
-		state.scope.include_blocks
+		scope.include_blocks
 
 	options.same_kind_only =
-		state.scope.same_kind_only
+		scope.same_kind_only
 
 	return options
 end
@@ -531,14 +289,14 @@ end
 function M.grouping_options()
 	return {
 		remove_nested =
-			state.detection.remove_nested,
+			M.get("detection", "remove_nested"),
 	}
 end
 
 function M.statistics_options()
 	return {
 		ignore_comments =
-			state.normalization.ignore_comments,
+			M.get("normalization", "ignore_comments"),
 	}
 end
 

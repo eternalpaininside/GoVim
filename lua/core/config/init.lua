@@ -140,4 +140,6 @@ function M.new(options)
     return config
 end
 
+M.nested = require("core.config.nested").new
+
 return M
