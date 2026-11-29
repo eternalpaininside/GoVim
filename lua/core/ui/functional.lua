@@ -94,16 +94,16 @@ function M.delta(value)
 end
 
 function M.bar(value, maximum, width, filled_char, empty_char)
-    local ratio = maximum > 0
-        and value / maximum
-        or 0
+	local ratio = maximum > 0
+		and value / maximum
+		or 0
 
-    ratio = math.max(0, math.min(1, ratio))
+	ratio = math.max(0, math.min(1, ratio))
 
-    local filled = math.floor(ratio * width + 0.5)
+	local filled = math.floor(ratio * width + 0.5)
 
-    return string.rep(filled_char or "█", filled)
-        .. string.rep(empty_char or "░", width - filled)
+	return string.rep(filled_char or "█", filled)
+		.. string.rep(empty_char or "░", width - filled)
 end
 
 function M.new(width)
@@ -912,6 +912,135 @@ function M.comparison_cards(document, cards)
 		for _, row in ipairs(rows) do
 			M.segments(document, row)
 		end
+	end
+end
+
+function M.selected(window, document, field)
+	if not document
+		or not vim.api.nvim_win_is_valid(window.win) then
+		return nil
+	end
+
+	local row = vim.api.nvim_win_get_cursor(window.win)[1]
+
+	return document[field][row]
+end
+
+function M.tab_index(tabs, current)
+	for index, tab in ipairs(tabs) do
+		local id = type(tab) == "table"
+			and tab.id
+			or index
+
+		if id == current then
+			return index
+		end
+	end
+
+	return 1
+end
+
+function M.tab_id(tabs, index)
+	local tab = tabs[index] or tabs[1]
+
+	return type(tab) == "table"
+		and tab.id
+		or (tabs[index] and index or 1)
+end
+
+function M.next_tab(tabs, current, direction)
+	local index = M.tab_index(tabs, current)
+
+	index = (index - 1 + direction) % #tabs + 1
+
+	return M.tab_id(tabs, index)
+end
+
+function M.bind_tabs(map, tabs, current, select)
+	map("<Tab>", function()
+		select(M.next_tab(tabs, current(), 1))
+	end)
+
+	map("<S-Tab>", function()
+		select(M.next_tab(tabs, current(), -1))
+	end)
+
+	for index = 1, #tabs do
+		local id = M.tab_id(tabs, index)
+
+		map(tostring(index), function()
+			select(id)
+		end)
+	end
+end
+
+function M.bind_movement(map, move)
+	for _, key in ipairs({ "j", "<Down>" }) do
+		map(key, function()
+			move(1)
+		end)
+	end
+
+	for _, key in ipairs({ "k", "<Up>" }) do
+		map(key, function()
+			move(-1)
+		end)
+	end
+end
+
+function M.tab_bar(document, tabs, active, options)
+	options = options or {}
+
+	local padding = options.padding or ""
+	local gap = options.gap or ""
+
+	local segments = { { padding } }
+	local used = M.width(padding)
+
+	for index, tab in ipairs(tabs) do
+		local label = type(tab) == "table"
+			and tab.label
+			or tab
+
+		local id = M.tab_id(tabs, index)
+
+		if options.numbered then
+			label = index .. " " .. label
+		end
+
+		label = " " .. label .. " "
+
+		local width = M.width(label)
+
+		if options.wrap then
+			if used > 0
+				and used + width > document.width then
+				M.segments(document, segments)
+
+				segments = {}
+				used = 0
+			end
+
+			if width > document.width then
+				label = M.fit(label, document.width)
+				width = M.width(label)
+			end
+		end
+
+		table.insert(segments, {
+			label,
+			id == active and "active" or "muted",
+		})
+
+		if gap ~= "" then
+			table.insert(segments, { gap })
+		end
+
+		used = used + width + M.width(gap)
+	end
+
+	if #segments > 0 then
+		M.segments(document, segments)
 	end
 end
 

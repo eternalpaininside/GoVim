@@ -101,23 +101,11 @@ function M.open(result, callbacks, initial_tab)
 	end
 
 	local function selected()
-		if not valid() or not state.document then
-			return nil
-		end
-
-		local row = vim.api.nvim_win_get_cursor(window.win)[1]
-
-		return state.document.actions[row]
+		return ui.selected(window, state.document, "actions")
 	end
 
 	local function selected_id()
-		if not valid() or not state.document then
-			return nil
-		end
-
-		local row = vim.api.nvim_win_get_cursor(window.win)[1]
-
-		return state.document.ids[row]
+		return ui.selected(window, state.document, "ids")
 	end
 
 	local function jump(path, row, col)
@@ -167,21 +155,10 @@ function M.open(result, callbacks, initial_tab)
 	end
 
 	local function header(document)
-		local segments = { { "  " } }
-
-		for index, tab in ipairs(tabs) do
-			table.insert(segments, {
-				" " .. tab .. " ",
-				state.tab == index
-				and "active"
-				or "muted",
-			})
-
-			table.insert(segments, { "  " })
-		end
-
-		ui.segments(document, segments)
-
+		ui.tab_bar(document, tabs, state.tab, {
+			padding = "  ",
+			gap = "  ",
+		})
 		ui.segments(document, {
 			{ "  " },
 			{
@@ -812,23 +789,15 @@ function M.open(result, callbacks, initial_tab)
 		})
 	end
 
-	local function switch_tab(direction)
-		state.tab = (state.tab - 1 + direction)
-			% #tabs + 1
-
+	ui.bind_tabs(map, tabs, function()
+		return state.tab
+	end, function(tab)
+		state.tab = tab
 		state.document = nil
 
 		vim.api.nvim_win_set_cursor(window.win, { 1, 0 })
 
 		render()
-	end
-
-	map("<Tab>", function()
-		switch_tab(1)
-	end)
-
-	map("<S-Tab>", function()
-		switch_tab(-1)
 	end)
 
 	for index = 1, #tabs do

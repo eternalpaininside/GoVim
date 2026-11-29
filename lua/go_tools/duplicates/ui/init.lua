@@ -170,73 +170,22 @@ function M.empty(document, message)
 end
 
 function M.tab_index(id)
-	for index, tab in ipairs(M.tabs) do
-		if tab.id == id then
-			return index
-		end
-	end
-
-	return 1
+	return base.tab_index(M.tabs, id)
 end
 
 function M.tab_id(index)
-	return M.tabs[index]
-		and M.tabs[index].id
-		or M.tabs[1].id
+	return base.tab_id(M.tabs, index)
 end
 
 function M.next_tab(current, direction)
-	direction = direction or 1
-
-	local index = M.tab_index(current)
-
-	index = (index - 1 + direction)
-		% #M.tabs + 1
-
-	return M.tab_id(index)
+	return base.next_tab(M.tabs, current, direction or 1)
 end
 
 function M.tab_bar(document, active)
-	local segments = {}
-	local used = 0
-
-	for index, tab in ipairs(M.tabs) do
-		local label = string.format(
-			" %d %s ",
-			index,
-			tab.label
-		)
-
-		local width = M.width(label)
-
-		if used > 0
-			and used + width > document.width then
-			M.segments(document, segments)
-
-			segments = {}
-			used = 0
-		end
-
-		if width > document.width then
-			label = M.fit(label, document.width)
-			width = M.width(label)
-		end
-
-		table.insert(segments, {
-			label,
-			tab.id == active
-			and "active"
-			or "muted",
-		})
-
-		used = used + width
-	end
-
-	if #segments > 0 then
-		M.segments(document, segments)
-	end
-
-	M.separator(document)
+	base.tab_bar(document, M.tabs, active, {
+		numbered = true,
+		wrap = true,
+	})
 end
 
 function M.metric(document, label, value, color)

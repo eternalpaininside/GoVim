@@ -537,27 +537,11 @@ function M.open(result, callbacks, initial_tab)
 	end
 
 	local function selected_id()
-		if not valid() or not state.document then
-			return nil
-		end
-
-		local row = vim.api.nvim_win_get_cursor(
-			window.win
-		)[1]
-
-		return state.document.ids[row]
+		return ui.selected(window, state.document, "ids")
 	end
 
 	local function selected_action()
-		if not valid() or not state.document then
-			return nil
-		end
-
-		local row = vim.api.nvim_win_get_cursor(
-			window.win
-		)[1]
-
-		return state.document.actions[row]
+		return ui.selected(window, state.document, "actions")
 	end
 
 	local function render(id)
@@ -1069,17 +1053,9 @@ function M.open(result, callbacks, initial_tab)
 		})
 	end
 
-	map("<Tab>", function()
-		switch_tab(
-			ui.next_tab(state.tab, 1)
-		)
-	end)
-
-	map("<S-Tab>", function()
-		switch_tab(
-			ui.next_tab(state.tab, -1)
-		)
-	end)
+	ui.bind_tabs(map, ui.tabs, function()
+		return state.tab
+	end, switch_tab)
 
 	for index, tab in ipairs(ui.tabs) do
 		local id = tab.id
