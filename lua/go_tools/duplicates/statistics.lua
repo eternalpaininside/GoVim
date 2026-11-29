@@ -304,13 +304,6 @@ function M.build(files, groups, options)
 		-- Учитываем только подходящие токены.
 		local source = source_index[file.path]
 
-		for _, candidate in ipairs(files) do
-			if candidate.path == file.path then
-				source = candidate
-				break
-			end
-		end
-
 		for _, interval in ipairs(file.token_intervals) do
 			for index = interval.first, interval.last do
 				local token = source.tokens[index]

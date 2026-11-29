@@ -257,7 +257,7 @@ function M.metric(document, label, value, color)
 
     M.segments(document, {
         { "  " },
-        { M.fit(label, label_width), "muted" },
+        { M.fit(label, label_width), "text" },
         { "  " },
         {
             M.fit(value, value_width, true),
@@ -348,7 +348,7 @@ end
 
 function M.columns(document, definitions)
     local columns = {}
-    local available = document.width
+    local available = document.width - 2
 
     available = available
         - math.max(0, #definitions - 1) * 2
@@ -424,6 +424,31 @@ function M.window(title, filetype)
     return base.window(
         title or " Duplicate Detection ",
         filetype or "go_duplicates"
+    )
+end
+
+function M.table_header(document, columns)
+    local adjusted = vim.deepcopy(columns)
+
+    adjusted[1].name = "  " .. adjusted[1].name
+    adjusted[1].width = adjusted[1].width + 2
+
+    base.table_header(document, adjusted)
+end
+
+function M.table_row(document, columns, values, action, id)
+    local adjusted = vim.deepcopy(columns)
+    local row = vim.deepcopy(values)
+
+    adjusted[1].width = adjusted[1].width + 2
+    row[1] = "  " .. tostring(row[1])
+
+    base.table_row(
+        document,
+        adjusted,
+        row,
+        action,
+        id
     )
 end
 

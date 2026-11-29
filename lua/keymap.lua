@@ -661,29 +661,34 @@ end, {
 local statistics = "go_tools.statistics"
 
 map("n", "<leader>ps", function()
-    require(statistics).open()
+	require(statistics).open()
 end, { desc = "Project statistics" })
 
 map("n", "<leader>pr", function()
-    require(statistics).refresh()
+	require(statistics).refresh()
 end, { desc = "Refresh project statistics" })
 
 map("n", "<leader>ph", function()
-    require(statistics).open_history()
+	require(statistics).open_history()
 end, { desc = "Project statistics history" })
 
 map("n", "<leader>pc", function()
-    require(statistics).compare()
+	require(statistics).compare()
 end, { desc = "Compare statistics snapshots" })
 
 map("n", "<leader>pS", function()
-    require(statistics).save_snapshot()
+	require(statistics).save_snapshot()
 end, { desc = "Save statistics snapshot" })
 
 map("n", "<leader>pe", function()
-    require(statistics).export()
+	require(statistics).export()
 end, { desc = "Export project statistics" })
 
 map("n", "<leader>pC", function()
-    require(statistics).configure()
+	require(statistics).configure()
 end, { desc = "Project statistics settings" })
+
+-- Duplicate Statistics
+map("n", "<leader>dd", function()
+	require("go_tools.duplicates").open()
+end, { desc = "Duplicate Detection" })
