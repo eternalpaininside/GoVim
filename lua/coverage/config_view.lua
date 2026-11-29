@@ -2,6 +2,7 @@ local M = {}
 
 local config = require("coverage.config")
 local settings = require("core.ui.settings")
+local adapter = require("core.ui.settings.adapter")
 
 local descriptions = {
 	runner = {
@@ -102,102 +103,14 @@ local descriptions = {
 	},
 }
 
--- Schema conversion
-
-local function build_option(section, source)
-	local item = vim.deepcopy(source)
-
-	local metadata = descriptions[section] or {}
-
-	item.description = metadata[item.key] or ""
-
-	if item.kind == "number" then
-		item.kind = "integer"
-	elseif item.kind == "array" then
-		item.element_type = "string"
-	end
-
-	local key = item.key
-
-	item.validate = function(value)
-		return config.validate(
-			section,
-			key,
-			value
-		)
-	end
-
-	return item
-end
-
-local function build_categories()
-	local categories = {}
-
-	for _, section in ipairs(config.schema) do
-		local metadata =
-			descriptions[section.key] or {}
-
-		local category = {
-			id = section.key,
-			label = section.label,
-
-			description =
-				metadata.description or "",
-
-			options = {},
-		}
-
-		for _, source in ipairs(section.options) do
-			category.options[#category.options + 1] =
-				build_option(
-					section.key,
-					source
-				)
-		end
-
-		categories[#categories + 1] = category
-	end
-
-	return categories
-end
-
--- Configuration adapter
-
-local function get_values()
-	local values = {}
-
-	for _, section in ipairs(config.schema) do
-		values[section.key] =
-			config.get(section.key)
-	end
-
-	return values
-end
-
--- Public API
-
 function M.open()
-	return settings.open({
+	return settings.open(adapter.nested({
 		title = "Coverage Settings",
-
-		categories = build_categories(),
-
-		defaults = config.defaults(),
-
-		adapter = {
-			get = get_values,
-
-			set = config.set,
-
-			reset = config.reset,
-
-			reset_category =
-				config.reset_category,
-
-			reset_all =
-				config.reset_all,
-		},
-	})
+		config = config,
+		categories = config.schema,
+		descriptions = descriptions,
+		integer_numbers = true,
+	}))
 end
 
 return M

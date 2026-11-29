@@ -2,6 +2,7 @@ local M = {}
 
 local config = require("go_tools.duplicates.config")
 local settings = require("core.ui.settings")
+local adapter = require("core.ui.settings.adapter")
 
 local categories = {
 	{
@@ -283,122 +284,21 @@ local function parse_percentage(input)
 	return value / 100
 end
 
--- Schema conversion
-
-local function build_option(
-	category,
-	definition,
-	defaults,
-	schema
-)
-	local key = definition[1]
-
-	local default = defaults[category][key]
-
-	local rule = schema[
-	category .. "." .. key
-	] or {}
-
-	local item = {
-		key = key,
-		label = definition[2],
-		description = definition[3],
-
-		min = rule.min,
-		max = rule.max,
-		integer = rule.integer,
-	}
-
-	if rule.enum then
-		item.kind = "enum"
-		item.values = vim.deepcopy(rule.enum)
-	elseif type(default) == "boolean" then
-		item.kind = "boolean"
-	elseif type(default) == "number" then
-		item.kind = rule.integer
-			and "integer"
-			or "number"
-	elseif type(default) == "table" then
-		item.kind = "array"
-		item.element_type = "string"
-	else
-		item.kind = "string"
-	end
-
-	if category == "detection"
-		and key == "threshold" then
-		item.format = format_percentage
-		item.parse = parse_percentage
-	end
-
-	item.validate = function(value)
-		return config.validate(
-			category,
-			key,
-			value
-		)
-	end
-
-	return item
-end
-
-local function build_categories(defaults, schema)
-	local result = {}
-
-	for _, category in ipairs(categories) do
-		local entry = {
-			id = category.id,
-			label = category.label,
-			description = category.description,
-			options = {},
-		}
-
-		for _, definition in ipairs(
-			category.settings
-		) do
-			entry.options[#entry.options + 1] =
-				build_option(
-					category.id,
-					definition,
-					defaults,
-					schema
-				)
-		end
-
-		result[#result + 1] = entry
-	end
-
-	return result
-end
-
--- Public API
-
 function M.open()
-	local defaults = config.defaults()
-	local schema = config.schema()
+    return settings.open(adapter.nested({
+        title = "Duplicate Detection Settings",
+        config = config,
+        categories = categories,
+        rules = config.schema(),
 
-	return settings.open({
-		title = "Duplicate Detection Settings",
-
-		categories = build_categories(
-			defaults,
-			schema
-		),
-
-		defaults = defaults,
-
-		adapter = {
-			get = config.get,
-			set = config.set,
-			reset = config.reset,
-
-			reset_category = function(category)
-				return config.reset(category)
-			end,
-
-			reset_all = config.reset_all,
-		},
-	})
+        overrides = {
+            ["detection.threshold"] = {
+                format = format_percentage,
+                parse = parse_percentage,
+            },
+        },
+    }))
 end
 
 return M
+

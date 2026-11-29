@@ -133,4 +133,126 @@ function M.flat(options)
 	}
 end
 
+local function infer_kind(default, rule)
+	if rule.enum then
+		return "enum"
+	end
+
+	local kind = type(default)
+
+	if kind == "number" then
+		return rule.integer and "integer" or "number"
+	elseif kind == "table" then
+		return "array"
+	end
+
+	return kind
+end
+
+function M.nested(options)
+	local config = options.config
+	local defaults = config.defaults()
+	local descriptions = options.descriptions or {}
+	local overrides = options.overrides or {}
+	local rules = options.rules or {}
+
+	local categories = {}
+
+	local function build_option(section, source)
+		local key = source.key
+		local item = vim.deepcopy(source)
+
+		local metadata = descriptions[section] or {}
+
+		item.description =
+			metadata[key] or item.description or ""
+
+		if not item.kind then
+			local rule = rules[section .. "." .. key] or {}
+
+			item.kind = infer_kind(
+				defaults[section][key],
+				rule
+			)
+
+			item.min = rule.min
+			item.max = rule.max
+			item.values = vim.deepcopy(rule.enum)
+		end
+
+		if options.integer_numbers
+			and item.kind == "number" then
+			item.kind = "integer"
+		end
+
+		if item.kind == "array" then
+			item.element_type = "string"
+		end
+
+		local override = overrides[section .. "." .. key]
+
+		if override then
+			item = vim.tbl_extend(
+				"force",
+				item,
+				override
+			)
+		end
+
+		item.validate = function(value)
+			return config.validate(section, key, value)
+		end
+
+		return item
+	end
+
+	for _, source in ipairs(options.categories) do
+		local id = source.id or source.key
+		local metadata = descriptions[id] or {}
+
+		local category = {
+			id = id,
+			label = source.label,
+			description =
+				metadata.description
+				or source.description
+				or "",
+			options = {},
+		}
+
+		for _, definition in ipairs(
+			source.options or source.settings
+		) do
+			local item = definition
+
+			if not definition.key then
+				item = {
+					key = definition[1],
+					label = definition[2],
+					description = definition[3],
+				}
+			end
+
+			category.options[#category.options + 1] =
+				build_option(id, item)
+		end
+
+		categories[#categories + 1] = category
+	end
+
+	return {
+		title = options.title,
+		categories = categories,
+		defaults = defaults,
+
+		adapter = {
+			get = config.get,
+			set = config.set,
+			reset = config.reset,
+			reset_category = config.reset_category,
+			reset_all = config.reset_all,
+		},
+	}
+end
+
 return M
