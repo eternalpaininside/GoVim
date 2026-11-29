@@ -13,6 +13,9 @@ local packages_view = require(
 local history_view = require(
 	"go_tools.duplicates.history_view"
 )
+local comparison_view = require(
+	"go_tools.duplicates.comparison_view"
+)
 
 local function project_name(root)
 	return vim.fs.basename(root) or root
@@ -581,7 +584,7 @@ function M.open(result, callbacks, initial_tab)
 		)
 
 		local footer =
-		"Tab Switch · Enter Open · r Refresh · q Close"
+		"Tab Switch · Enter Open · c Compare ·  r Refresh · q Close"
 
 		if state.tab == "groups"
 			or state.tab == "files"
@@ -1232,14 +1235,47 @@ function M.open(result, callbacks, initial_tab)
 	end)
 
 	map("c", function()
-		local entry = selected_snapshot()
+		if state.tab == "history" then
+			local entry = selected_snapshot()
 
-		if entry then
-			history_view.compare(
-				state.history,
-				entry
-			)
+			if entry then
+				history_view.compare(
+					state.history,
+					entry
+				)
+			end
+
+			return
 		end
+
+		local action = selected_action()
+
+		if not action then
+			return
+		end
+
+		local group
+		local occurrence
+
+		if action.kind == "group" then
+			group = action.group
+		elseif action.kind == "occurrence" then
+			group = action.group
+			occurrence = action.occurrence
+		end
+
+		if not group then
+			return
+		end
+
+		comparison_view.compare(
+			state.result.root,
+			group,
+			occurrence,
+			{
+				open_source = jump,
+			}
+		)
 	end)
 
 	map("q", function()
