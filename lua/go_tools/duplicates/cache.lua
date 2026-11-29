@@ -173,6 +173,7 @@ function M.new(options)
         parsed.line_count = line_count(source)
 
         parsed.size = file.size
+		parsed.content_hash = vim.fn.sha256(source)
 
         -- Не удерживаем исходный текст.
         parsed.source = nil

@@ -289,6 +289,7 @@ function M.save(root, result, options)
         root = root,
 
         timestamp = timestamp,
+		project_hash = result.project_hash,
 
         name = options.name
             or os.date(
@@ -370,6 +371,7 @@ function M.list(root)
 
                     name = snapshot.name,
                     timestamp = snapshot.timestamp,
+					project_hash = snapshot.project_hash,
 
                     git = snapshot.git,
 
@@ -466,6 +468,22 @@ function M.cleanup(root, options)
         removed = removed,
         errors = errors,
     }
+end
+
+function M.should_save(root, project_hash)
+    if type(project_hash) ~= "string" then
+        return false
+    end
+
+    local entries = M.list(root)
+
+    local latest = entries[1]
+
+    if not latest then
+        return true
+    end
+
+    return latest.project_hash ~= project_hash
 end
 
 return M

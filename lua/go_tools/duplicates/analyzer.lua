@@ -20,13 +20,13 @@ local running = {}
 local progress_callback
 
 function M.set_progress_callback(callback)
-    progress_callback = callback
+	progress_callback = callback
 end
 
 local function progress(stage)
-    if progress_callback then
-        progress_callback(stage)
-    end
+	if progress_callback then
+		progress_callback(stage)
+	end
 end
 
 local function notify(message, level)
@@ -81,6 +81,72 @@ local function get_cache(root)
 	return caches[root]
 end
 
+local function canonicalize(value)
+	if type(value) ~= "table" then
+		return value
+	end
+
+	if vim.islist(value) then
+		local result = {}
+
+		for index, item in ipairs(value) do
+			result[index] = canonicalize(item)
+		end
+
+		return result
+	end
+
+	local keys = vim.tbl_keys(value)
+
+	table.sort(keys)
+
+	local result = {}
+
+	for _, key in ipairs(keys) do
+		table.insert(result, {
+			key,
+			canonicalize(value[key]),
+		})
+	end
+
+	return result
+end
+
+local function project_hash(files, settings)
+	local entries = {}
+
+	for _, file in ipairs(files) do
+		if not file.content_hash then
+			return nil
+		end
+
+		table.insert(entries, {
+			file.relative_path or file.path,
+			file.content_hash,
+		})
+	end
+
+	table.sort(entries, function(a, b)
+		return a[1] < b[1]
+	end)
+
+	local data = {
+		version = 1,
+
+		files = entries,
+
+		detection = settings.detection,
+		normalization = settings.normalization,
+		scope = settings.scope,
+	}
+
+	return vim.fn.sha256(
+		vim.json.encode(
+			canonicalize(data)
+		)
+	)
+end
+
 local function save_history(result)
 	local storage = result.settings.storage
 
@@ -88,23 +154,29 @@ local function save_history(result)
 		return
 	end
 
-	local snapshot, err = history.save(
-		result.root,
-		result,
-		{
-			timestamp = result.timestamp,
-			settings = result.settings,
-			git = result.git,
-		}
-	)
-
-	if not snapshot then
-		notify(
-			"Cannot save history: " .. tostring(err),
-			vim.log.levels.WARN
+	if history.should_save(
+			result.root,
+			result.project_hash
+		) then
+		local snapshot, err = history.save(
+			result.root,
+			result,
+			{
+				timestamp = result.timestamp,
+				settings = result.settings,
+				git = result.git,
+			}
 		)
 
-		return
+		if not snapshot then
+			notify(
+				"Cannot save history: "
+				.. tostring(err),
+				vim.log.levels.WARN
+			)
+
+			return
+		end
 	end
 
 	local cleanup = history.cleanup(
@@ -215,10 +287,21 @@ local function analyze(root)
 		+ #parsed.errors
 
 	-- 6. Build analysis result
+	local hash
+
+	if #parsed.errors == 0
+		and #scanned.errors == 0 then
+		hash = project_hash(
+			parsed.files,
+			settings
+		)
+	end
 
 	local result = {
 		root = root,
 		timestamp = os.time(),
+
+		project_hash = hash,
 
 		settings = settings,
 
