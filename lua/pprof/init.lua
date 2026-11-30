@@ -266,7 +266,7 @@ function M.open()
 		})
 	end
 
-	require("core.ui").picker({
+	Snacks.picker({
 		title = "Go Profiling",
 		items = items,
 		layout = {

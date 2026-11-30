@@ -135,11 +135,6 @@ function Window:configure(options)
 	if not self:valid() then
 		return
 	end
-    if (options.row ~= nil or options.col ~= nil) and options.relative == nil then
-        local current = vim.api.nvim_win_get_config(self.win)
-        options = vim.tbl_extend("force", {}, options, { relative = current.relative })
-        if current.relative == "win" then options.win = current.win end
-    end
 
 	vim.api.nvim_win_set_config(
 		self.win,
@@ -338,11 +333,6 @@ function M.open(options)
 			end)
 		end,
 	})
-
-    vim.api.nvim_create_autocmd("BufWipeout", {
-        group = window.group, buffer = buf, once = true,
-        callback = function() vim.schedule(function() window:close() end) end,
-    })
 
 	return window
 end

@@ -363,10 +363,10 @@ local function compare(root)
 		return
 	end
 
-	require("core.ui").select({ items = snapshots, options = {
+	vim.ui.select(snapshots, {
 		prompt = "Select baseline snapshot",
 		format_item = snapshot_label,
-	}, on_select = function(before)
+	}, function(before)
 		if not before then
 			return
 		end
@@ -379,10 +379,10 @@ local function compare(root)
 			end
 		end
 
-		require("core.ui").select({ items = candidates, options = {
+		vim.ui.select(candidates, {
 			prompt = "Select comparison snapshot",
 			format_item = snapshot_label,
-		}, on_select = function(after)
+		}, function(after)
 			if not after then
 				return
 			end
@@ -401,14 +401,14 @@ local function compare(root)
 			require(
 				"go_tools.statistics.comparison_view"
 			).open(old, new)
-		end })
-	end })
+		end)
+	end)
 end
 
 local function save(result, callback)
-	require("core.ui").input({ options = {
+	vim.ui.input({
 		prompt = "Snapshot name: ",
-	}, on_submit = function(name)
+	}, function(name)
 		if name == nil then
 			return
 		end
@@ -428,17 +428,17 @@ local function save(result, callback)
 		if callback then
 			callback()
 		end
-	end })
+	end)
 end
 
 local function export(result)
-	require("core.ui").select({ items = {
+	vim.ui.select({
 		"JSON",
 		"CSV",
 		"Markdown",
-	}, options = {
+	}, {
 		prompt = "Export format",
-	}, on_select = function(format)
+	}, function(format)
 		if not format then
 			return
 		end
@@ -454,11 +454,11 @@ local function export(result)
 			"project-statistics." .. extensions[format]
 		)
 
-		require("core.ui").input({ options = {
+		vim.ui.input({
 			prompt = "Export path: ",
 			default = default_path,
 			completion = "file",
-		}, on_submit = function(path)
+		}, function(path)
 			if not path or path == "" then
 				return
 			end
@@ -479,21 +479,21 @@ local function export(result)
 			end
 
 			if vim.uv.fs_lstat(path) then
-				require("core.ui").select({ items = {
+				vim.ui.select({
 					"Cancel",
 					"Overwrite",
-				}, options = {
+				}, {
 					prompt = "Export file already exists",
-				}, on_select = function(choice)
+				}, function(choice)
 					if choice == "Overwrite" then
 						write()
 					end
-				end })
+				end)
 			else
 				write()
 			end
-		end })
-	end })
+		end)
+	end)
 end
 
 local function open_view(result, tab)

@@ -607,9 +607,9 @@ function M.save_snapshot()
 		return
 	end
 
-	require("core.ui").input({ options = {
+	vim.ui.input({
 		prompt = "Snapshot name: ",
-	}, on_submit = function(name)
+	}, function(name)
 		if not name or name == "" then
 			return
 		end
@@ -652,7 +652,7 @@ function M.save_snapshot()
 		notify(
 			"Coverage snapshot saved: " .. name
 		)
-	end })
+	end)
 end
 
 function M.compare()
@@ -703,10 +703,10 @@ function M.compare()
 		)
 	end
 
-	require("core.ui").select({ items = entries, options = {
+	vim.ui.select(entries, {
 		prompt = "Select baseline coverage",
 		format_item = format_entry,
-	}, on_select = function(baseline)
+	}, function(baseline)
 		if not baseline then
 			return
 		end
@@ -734,10 +734,10 @@ function M.compare()
 			return
 		end
 
-		require("core.ui").select({ items = candidates, options = {
+		vim.ui.select(candidates, {
 			prompt = "Select candidate coverage",
 			format_item = format_entry,
-		}, on_select = function(candidate)
+		}, function(candidate)
 			if not candidate then
 				return
 			end
@@ -757,8 +757,8 @@ function M.compare()
 			end
 
 			require("coverage.comparison_view").open(result)
-		end })
-	end })
+		end)
+	end)
 end
 
 function M.auto_restore(root)

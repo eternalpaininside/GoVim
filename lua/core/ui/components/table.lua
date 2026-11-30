@@ -50,7 +50,6 @@ local function get_id(component, row)
 
 	assert(id ~= nil, "Table row requires an id")
 
-	if component.qualified_ids == false then return tostring(id) end
 	return component.id .. ":" .. tostring(id)
 end
 
@@ -328,15 +327,13 @@ local function render_row(
 )
 	local id = get_id(component, row)
 	local segments = { { "  " } }
-    local expanded = state.expanded[id]
-    if component.is_expanded then expanded = component.is_expanded(row, screen) end
 
 	for index, column in ipairs(component.columns) do
 		local value = get_value(row, column)
 		local text = format_value(value, row, column)
 
 		if index == 1 and component.expandable then
-			text = (expanded and "▾ " or "▸ ")
+			text = (state.expanded[id] and "▾ " or "▸ ")
 				.. text
 		end
 
@@ -360,21 +357,13 @@ local function render_row(
 
 			screen:render()
 		elseif component.on_select then
-			if type(component.on_select) == "table" then
-                screen:command(vim.tbl_extend("force", { raw = true }, component.on_select))
-            else component.on_select(row, screen) end
+			component.on_select(row, screen)
 		end
 	end
 
-    if component.row_actions then action = component.row_actions(row, screen) end
 	ui.segments(document, segments, action, id)
-    document.rows, document.row_tables = document.rows or {}, document.row_tables or {}
-    local line = #document.lines
-    document.rows[line], document.row_tables[line] = row, component
 
-	if expanded and component.details then
-        require("core.ui.renderer").render(document, component.details(row, screen.state, screen), screen)
-    elseif expanded and component.render_details then
+	if state.expanded[id] and component.render_details then
 		component.render_details(
 			document,
 			row,
@@ -383,8 +372,7 @@ local function render_row(
 	end
 end
 
-function M.selected_row(screen, component)
-    component = M.resolve(component, screen)
+local function selected_row(screen, component)
 	local id = screen:selected_id()
 
 	if not id then
@@ -523,7 +511,6 @@ function M.bind(component, screen)
 					return mode.label
 						.. (
 							mode.value == state.sort
-                            and (mode.descending == nil or mode.descending == state.descending)
 							and " (active)"
 							or ""
 						)
@@ -591,14 +578,12 @@ function M.bind(component, screen)
 
 	if component.on_select or component.on_open then
 		screen:map(keys.open or "o", function()
-			local row = M.selected_row(screen, component)
+			local row = selected_row(screen, component)
 
 			if component.on_open then
 				component.on_open(row, screen)
 			elseif row then
-				if type(component.on_select) == "table" then
-                screen:command(vim.tbl_extend("force", { raw = true }, component.on_select))
-            else component.on_select(row, screen) end
+				component.on_select(row, screen)
 			end
 		end)
 	end
@@ -616,7 +601,7 @@ function M.bind(component, screen)
 	end
 end
 
-function M.resolve(component, screen)
+function M.render(document, component, screen)
 	local resolved = vim.tbl_extend("force", {}, component)
 
 	resolved.columns = {}
@@ -633,11 +618,7 @@ function M.resolve(component, screen)
 		end
 	end
 
-	return resolved
-end
-
-function M.render(document, component, screen)
-	component = M.resolve(component, screen)
+	component = resolved
 
 	assert(type(component.columns) == "table")
 	assert(#component.columns > 0)
@@ -655,7 +636,6 @@ function M.render(document, component, screen)
 		)
 	end
 
-	if component.controls ~= false then
 	ui.segments(document, {
 		{ "  Rows: ",      "muted" },
 		{ tostring(#rows), "cyan" },
@@ -693,8 +673,7 @@ function M.render(document, component, screen)
 		})
 	end
 
-	end
-	if component.spacing ~= false then ui.add(document, "") end
+	ui.add(document, "")
 	local widths = calculate_widths(
 		component.columns,
 		document.width - 2
@@ -722,7 +701,7 @@ function M.render(document, component, screen)
 		ui.add(document, "  No matching rows", "muted")
 	end
 
-	if component.separator ~= false then ui.separator(document) end
+	ui.separator(document)
 end
 
 return M

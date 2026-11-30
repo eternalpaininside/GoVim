@@ -26,12 +26,12 @@ local function select_fields(fields, callback)
 			})
 		end
 
-		require("core.ui").select({ items = options, options = {
+		vim.ui.select(options, {
 			prompt = "Constructor fields",
 			format_item = function(item)
 				return item.label
 			end,
-		}, on_select = function(item)
+		}, function(item)
 			if not item then
 				return
 			end
@@ -61,7 +61,7 @@ local function select_fields(fields, callback)
 			end
 
 			vim.schedule(step)
-		end })
+		end)
 	end
 
 	for i = 1, #fields do
@@ -226,12 +226,12 @@ function M.generate()
 	local end_row = declaration:end_()
 
 	select_fields(fields, function(chosen)
-		require("core.ui").select({ items = {
+		vim.ui.select({
 			"Pointer (*" .. name .. generic_arguments .. ")",
 			"Value (" .. name .. generic_arguments .. ")",
-		}, options = {
+		}, {
 			prompt = "Constructor return type",
-		}, on_select = function(_, index)
+		}, function(_, index)
 			if not index then
 				return
 			end
@@ -359,7 +359,7 @@ function M.generate()
 				constructor .. " generated",
 				vim.log.levels.INFO
 			)
-		end })
+		end)
 	end)
 end
 

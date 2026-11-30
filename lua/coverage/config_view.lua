@@ -1,7 +1,7 @@
 local M = {}
 
 local config = require("coverage.config")
-local ui = require("core.ui")
+local settings = require("core.ui.settings")
 local adapter = require("core.ui.settings.adapter")
 
 local descriptions = {
@@ -104,7 +104,7 @@ local descriptions = {
 }
 
 function M.open()
-	return ui.settings(adapter.nested({
+	return settings.open(adapter.nested({
 		title = "Coverage Settings",
 		config = config,
 		categories = config.schema,

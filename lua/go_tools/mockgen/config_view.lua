@@ -1,7 +1,7 @@
 local M = {}
 
 local config = require("go_tools.mockgen.config")
-local ui = require("core.ui")
+local settings = require("core.ui.settings")
 local adapter = require("core.ui.settings.adapter")
 
 local categories = {
@@ -97,7 +97,7 @@ local descriptions = {
 }
 
 function M.open()
-	return ui.settings(adapter.flat({
+	return settings.open(adapter.flat({
 		title = "Mock Generator Settings",
 		config = config,
 		categories = categories,

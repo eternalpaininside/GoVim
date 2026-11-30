@@ -60,16 +60,16 @@ local function execute(options, close, source_win)
     if options.overwrite
         and vim.uv.fs_lstat(destination) then
 
-        require("core.ui").select({ items = {
+        vim.ui.select({
             "Cancel",
             "Overwrite",
-        }, options = {
+        }, {
             prompt = "Overwrite existing mock?",
-        }, on_select = function(choice)
+        }, function(choice)
             if choice == "Overwrite" then
                 start()
             end
-        end })
+        end)
     else
         start()
     end

@@ -182,108 +182,72 @@ function M.heading(document, title)
 	M.separator(document)
 end
 
-function M.metric(document, label, value, color)
-	label = tostring(label)
-	value = tostring(value)
-
-	local value_width = math.min(
-		M.width(value),
-		math.max(1, document.width - 4)
-	)
-
-	local label_width = math.max(
-		0,
-		document.width - value_width - 4
-	)
-
-	M.segments(document, {
-		{ "  " },
-		{ M.fit(label, label_width), "text" },
-		{ "  " },
-		{
-			M.fit(value, value_width, true),
-			color or "text",
-		},
-	})
-end
-
-
 function M.cards(document, cards)
-    require("core.ui.cards").render(M, document, cards, "small")
-end
-function M.columns(document, definitions)
-	local columns = {}
-	local available = document.width - 2
+	local columns = document.width >= 90 and 3
+		or document.width >= 54 and 2
+		or 1
 
-	available = available
-		- math.max(0, #definitions - 1) * 2
+	local gap = 2
 
-	if available < #definitions then
-		return nil
-	end
+	local width = math.floor(
+		(document.width - gap * (columns - 1))
+		/ columns
+	)
 
-	local remaining = available
-	local flexible = {}
+	local inner = width - 4
 
-	for index, definition in ipairs(definitions) do
-		local column = vim.deepcopy(definition)
+	for first = 1, #cards, columns do
+		local top = {}
+		local labels = {}
+		local values = {}
+		local bottom = {}
 
-		columns[index] = column
+		for index = first, math.min(
+			#cards, first + columns - 1
+		) do
+			local card = cards[index]
 
-		if column.width then
-			column.width = math.max(
-				1,
-				column.width
-			)
-
-			remaining = remaining - column.width
-		else
-			table.insert(flexible, index)
-		end
-	end
-
-	-- Уменьшаем фиксированные столбцы,
-	-- если окно слишком узкое.
-	while remaining < #flexible do
-		local widest
-
-		for _, column in ipairs(columns) do
-			if column.width
-				and column.width > 1
-				and (
-					not widest
-					or column.width > widest.width
-				) then
-				widest = column
+			if index > first then
+				for _, segments in ipairs({
+					top, labels, values, bottom,
+				}) do
+					table.insert(segments, {
+						string.rep(" ", gap),
+					})
+				end
 			end
+
+			table.insert(top, {
+				"┌" .. string.rep("─", width - 2) .. "┐",
+				"border",
+			})
+
+			table.insert(labels, { "│ ", "border" })
+			table.insert(labels, {
+				M.fit(card[1], inner),
+				"muted",
+			})
+			table.insert(labels, { " │", "border" })
+
+			table.insert(values, { "│ ", "border" })
+			table.insert(values, {
+				M.fit(M.number(card[2]), inner),
+				card[3] or "cyan",
+			})
+			table.insert(values, { " │", "border" })
+
+			table.insert(bottom, {
+				"└" .. string.rep("─", width - 2) .. "┘",
+				"border",
+			})
 		end
 
-		if not widest then
-			break
-		end
-
-		widest.width = widest.width - 1
-		remaining = remaining + 1
+		M.segments(document, top)
+		M.segments(document, labels)
+		M.segments(document, values)
+		M.segments(document, bottom)
 	end
-
-	if #flexible > 0 then
-		local width = math.floor(
-			remaining / #flexible
-		)
-
-		local extra = remaining % #flexible
-
-		for position, index in ipairs(flexible) do
-			columns[index].width = math.max(
-				1,
-				width + (position <= extra and 1 or 0)
-			)
-		end
-	end
-
-	return columns
 end
-
 
 function M.table_row(document, columns, values, action, id)
 	local segments = {}
@@ -330,7 +294,7 @@ function M.chart(document, points, height)
 		return
 	end
 
-	height = math.max(2, height or 8)
+	height = height or 8
 
 	local width = math.max(
 		10,
@@ -487,7 +451,7 @@ function M.render_buffer(buf, namespace, lines, marks, prefix)
 			local first = mark.start_col or mark.first
 			local last = mark.end_col or mark.last
 
-			if last > first or mark.end_row then
+			if last > first then
 				vim.api.nvim_buf_set_extmark(
 					buf,
 					namespace,
@@ -495,12 +459,8 @@ function M.render_buffer(buf, namespace, lines, marks, prefix)
 					first,
 					{
 						end_col = last,
-                        end_row = mark.end_row,
-                        hl_eol = mark.hl_eol,
 						hl_group = mark.group
 							or prefix .. mark.color,
-                        priority = mark.priority,
-                        hl_mode = mark.hl_mode,
 					}
 				)
 			end
@@ -698,8 +658,98 @@ function M.center(value, width)
 end
 
 function M.big_cards(document, cards)
-    require("core.ui.cards").render(M, document, cards, "big")
+	local columns = document.width >= 100 and 3
+		or document.width >= 64 and 2
+		or 1
+
+	local gap = 2
+
+	local width = math.floor(
+		(document.width - gap * (columns - 1))
+		/ columns
+	)
+
+	local inner = width - 4
+
+	for first = 1, #cards, columns do
+		local rows = {}
+
+		for index = 1, 8 do
+			rows[index] = {}
+		end
+
+		for index = first, math.min(
+			#cards, first + columns - 1
+		) do
+			local card = cards[index]
+			local digits = M.big_number(card[2])
+			local color = card[3] or "cyan"
+
+			if M.width(digits[1]) > inner
+				or M.width(digits[2]) > inner
+				or M.width(digits[3]) > inner then
+				digits = {
+					"",
+					M.fit(M.number(card[2]), inner),
+					"",
+				}
+			end
+
+			if index > first then
+				for _, row in ipairs(rows) do
+					table.insert(row, {
+						string.rep(" ", gap),
+					})
+				end
+			end
+
+			table.insert(rows[1], {
+				"┌" .. string.rep("─", width - 2) .. "┐",
+				"border",
+			})
+
+			local function content(row, value, group)
+				table.insert(rows[row], {
+					"│ ",
+					"border",
+				})
+
+				table.insert(rows[row], {
+					M.fit(value, inner),
+					group,
+				})
+
+				table.insert(rows[row], {
+					" │",
+					"border",
+				})
+			end
+
+			content(2, card[1], "title")
+			content(3, "", "text")
+
+			for row = 1, 3 do
+				content(
+					row + 3,
+					M.center(digits[row], inner),
+					color
+				)
+			end
+
+			content(7, "", "text")
+
+			table.insert(rows[8], {
+				"└" .. string.rep("─", width - 2) .. "┘",
+				"border",
+			})
+		end
+
+		for _, row in ipairs(rows) do
+			M.segments(document, row)
+		end
+	end
 end
+
 function M.change_percent(before, after)
 	if type(before) ~= "number"
 		or type(after) ~= "number"
@@ -771,8 +821,100 @@ function M.paired_bar(document, label, before, after)
 end
 
 function M.comparison_cards(document, cards)
-    require("core.ui.cards").render(M, document, cards, "comparison")
+	local columns = document.width >= 100 and 3
+		or document.width >= 60 and 2
+		or 1
+
+	local gap = 2
+
+	local width = math.floor(
+		(document.width - gap * (columns - 1))
+		/ columns
+	)
+
+	local inner = width - 4
+
+	for first = 1, #cards, columns do
+		local rows = { {}, {}, {}, {}, {}, {} }
+
+		for index = first, math.min(
+			#cards, first + columns - 1
+		) do
+			local card = cards[index]
+
+			local before = card[2]
+			local after = card[3]
+			local delta = after - before
+
+			local percentage = M.change_percent(
+				before,
+				after
+			)
+
+			if index > first then
+				for _, row in ipairs(rows) do
+					table.insert(row, {
+						string.rep(" ", gap),
+					})
+				end
+			end
+
+			local function content(row, value, color)
+				table.insert(rows[row], {
+					"│ ",
+					"border",
+				})
+
+				table.insert(rows[row], {
+					M.fit(value, inner),
+					color,
+				})
+
+				table.insert(rows[row], {
+					" │",
+					"border",
+				})
+			end
+
+			table.insert(rows[1], {
+				"┌" .. string.rep("─", width - 2) .. "┐",
+				"border",
+			})
+
+			content(2, card[1], "title")
+
+			content(
+				3,
+				M.delta(delta),
+				M.change_color(delta)
+			)
+
+			content(
+				4,
+				M.number(before)
+				.. " → "
+				.. M.number(after),
+				"text"
+			)
+
+			content(
+				5,
+				M.signed_percent(percentage),
+				M.change_color(delta)
+			)
+
+			table.insert(rows[6], {
+				"└" .. string.rep("─", width - 2) .. "┘",
+				"border",
+			})
+		end
+
+		for _, row in ipairs(rows) do
+			M.segments(document, row)
+		end
+	end
 end
+
 function M.selected(window, document, field)
 	if not document
 		or not vim.api.nvim_win_is_valid(window.win) then

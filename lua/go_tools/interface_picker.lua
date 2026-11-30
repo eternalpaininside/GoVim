@@ -1,12 +1,13 @@
 local M = {}
 
 function M.select(buf, callback)
+	local fzf = require("fzf-lua")
 
 	local current_dir = vim.fs.dirname(
 		vim.api.nvim_buf_get_name(buf)
 	)
 
-	require("core.ui").picker({ backend = "fzf", source = "lsp_live_workspace_symbols",
+	fzf.lsp_live_workspace_symbols({
 		prompt = "Interfaces> ",
 
 		query = "",
@@ -45,9 +46,9 @@ function M.select(buf, callback)
 				callback(name)
 			end,
 			["ctrl-i"] = function()
-				require("core.ui").input({ options = {
+				vim.ui.input({
 					prompt = "Interface: ",
-				}, on_submit = callback })
+				}, callback)
 			end,
 		},
 	})

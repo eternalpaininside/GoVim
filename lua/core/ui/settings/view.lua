@@ -206,12 +206,38 @@ local function select_row(doc, row)
 end
 
 local function apply(window, doc)
-    if not window:valid() then return end
-    for _, mark in ipairs(doc.marks) do
-        mark.group = theme.group(mark.color)
-        mark.hl_mode = "combine"
-    end
-    require("core.ui.functional").render_buffer(window.buf, namespace, doc.lines, doc.marks)
+	if not window:valid() then
+		return
+	end
+
+	window:set_lines(doc.lines)
+
+	vim.api.nvim_buf_clear_namespace(
+		window.buf,
+		namespace,
+		0,
+		-1
+	)
+
+	for _, mark in ipairs(doc.marks) do
+		vim.api.nvim_buf_set_extmark(
+			window.buf,
+			namespace,
+			mark.row,
+			mark.first,
+			{
+				end_col = mark.last,
+
+				hl_group = theme.group(
+					mark.color
+				),
+
+				hl_mode = "combine",
+
+				priority = mark.priority,
+			}
+		)
+	end
 end
 
 local function set_cursor(window, row)

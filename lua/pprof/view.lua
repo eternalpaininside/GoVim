@@ -1,9 +1,25 @@
-local model = require("pprof.parser")
-local prepare_rows = model.prepare_rows
-
 local M = {}
-local ui = require("core.ui")
-local parser = require("pprof.parser")
+
+local ui = require("core.ui.functional")
+
+local ns = vim.api.nvim_create_namespace("pprof_view")
+
+local function setup_highlights()
+	local groups = {
+		PprofTitle = "Title",
+		PprofHeader = "Comment",
+		PprofBorder = "FloatBorder",
+		PprofLow = "DiagnosticOk",
+		PprofMedium = "DiagnosticWarn",
+		PprofHigh = "DiagnosticError",
+	}
+
+	for name, link in pairs(groups) do
+		vim.api.nvim_set_hl(0, name, {
+			link = link,
+		})
+	end
+end
 
 local function notify(message, level)
 	vim.notify(message, level or vim.log.levels.INFO, {
@@ -11,82 +27,671 @@ local function notify(message, level)
 	})
 end
 
-local function percentage_color(value)
-    local number = tonumber((value:gsub("%%", "")))
-    return not number and "muted" or number >= 30 and "red" or number >= 10 and "yellow" or "green"
+-- Parsing
+
+local function parse(output)
+	local metadata = {}
+	local rows = {}
+
+	for _, raw in ipairs(vim.split(output, "\n", {
+		plain = true,
+	})) do
+		local line = vim.trim(raw)
+
+		local key, value = line:match(
+			"^([%w_]+):%s*(.+)$"
+		)
+
+		if key and value then
+			metadata[key:lower()] = value
+		end
+
+		local duration, samples, usage = line:match(
+			"^Duration:%s*(.-),%s*Total samples%s*=%s*"
+			.. "(.-)%s*%((.-)%)"
+		)
+
+		if duration then
+			metadata.duration = duration
+			metadata.samples = samples
+			metadata.usage = usage
+		end
+
+		local coverage = line:match(
+			"^Showing nodes accounting for .-,%s*"
+			.. "([%d%.]+%%)"
+		)
+
+		if coverage then
+			metadata.coverage = coverage
+		end
+
+		local flat, flat_percent, sum_percent,
+		cumulative, cumulative_percent, name =
+			line:match(
+				"^(%S+)%s+"
+				.. "([%d%.]+%%)%s+"
+				.. "([%d%.]+%%)%s+"
+				.. "(%S+)%s+"
+				.. "([%d%.]+%%)%s+"
+				.. "(.+)$"
+			)
+
+		if name then
+			table.insert(rows, {
+				name = name,
+				flat = flat,
+				flat_percent = flat_percent,
+				sum_percent = sum_percent,
+				cumulative = cumulative,
+				cumulative_percent = cumulative_percent,
+			})
+		end
+	end
+
+	metadata.total = output:match(
+		"Showing nodes accounting for .-,%s*"
+		.. "[%d%.]+%% of (%S+) total"
+	) or output:match(
+		"Total samples%s*=%s*(%S+)"
+	)
+
+	return metadata, rows
 end
 
+-- Text formatting
+
+local align_left = ui.fit
+
+local function align_right(text, width)
+    return ui.fit(text, width, true)
+end
+
+local function percentage_highlight(value)
+	local number = tonumber((value:gsub("%%", "")))
+
+	if not number then
+		return "PprofHeader"
+	end
+
+	if number >= 30 then
+		return "PprofHigh"
+	end
+
+	if number >= 10 then
+		return "PprofMedium"
+	end
+
+	return "PprofLow"
+end
+
+-- Raw output
+
+local function show_raw(output)
+	local win = Snacks.win({
+		position = "float",
+		width = 0.95,
+		height = 0.9,
+		border = "rounded",
+		title = " Raw Pprof Output ",
+		title_pos = "center",
+		wo = {
+			number = false,
+			relativenumber = false,
+			wrap = false,
+			signcolumn = "no",
+			foldcolumn = "0",
+		},
+	})
+
+	vim.bo[win.buf].modifiable = true
+
+	vim.api.nvim_buf_set_lines(
+		win.buf,
+		0,
+		-1,
+		false,
+		vim.split(output, "\n", {
+			plain = true,
+		})
+	)
+
+	vim.bo[win.buf].modifiable = false
+end
+
+-- Rendering
+
+local function prepare_rows(rows, state)
+	local result = {}
+
+	for _, item in ipairs(rows) do
+		local is_runtime = item.name:match("^runtime%.")
+			or item.name:match("^runtime/")
+
+		if not state.hide_runtime or not is_runtime then
+			table.insert(result, item)
+		end
+	end
+
+	local field = state.sort == "self"
+		and "flat_percent"
+		or "cumulative_percent"
+
+	table.sort(result, function(a, b)
+		local av = tonumber(
+			(a[field]:gsub("%%", ""))
+		) or 0
+
+		local bv = tonumber(
+			(b[field]:gsub("%%", ""))
+		) or 0
+
+		if av == bv then
+			return a.name < b.name
+		end
+
+		return av > bv
+	end)
+
+	return result
+end
+
+local function render(
+	win,
+	benchmark,
+	metadata,
+	rows,
+	context,
+	state
+)
+	local total_rows = #rows
+	rows = prepare_rows(rows, state)
+
+	state.line_map = {}
+
+	local buf = win.buf
+
+	local padding = "  "
+	local gap = "    "
+
+	local width = vim.api.nvim_win_get_width(win.win) - 4
+
+	local numeric_width = math.max(
+		9,
+		math.floor(width * 0.12)
+	)
+
+	local name_width = math.max(
+		12,
+		width - numeric_width * 4 - #gap * 4
+	)
+
+	width = name_width
+		+ numeric_width * 4
+		+ #gap * 4
+
+	local lines = {}
+	local highlights = {}
+
+	local function highlight(row, start_col, end_col, group)
+		table.insert(highlights, {
+			row = row,
+			start_col = start_col,
+			end_col = end_col,
+			group = group,
+		})
+	end
+
+	local function add(text, group)
+		local line = padding .. (text or "")
+
+		table.insert(lines, line)
+
+		if group then
+			highlight(
+				#lines - 1,
+				#padding,
+				#line,
+				group
+			)
+		end
+	end
+
+	local function separator()
+		add(
+			string.rep("─", width),
+			"PprofBorder"
+		)
+	end
+
+	local function row(columns, groups)
+		local text = ""
+		local spans = {}
+
+		for i, value in ipairs(columns) do
+			if i > 1 then
+				text = text .. gap
+			end
+
+			local start_col = #padding + #text
+
+			if i == 1 then
+				text = text .. align_left(
+					value,
+					name_width
+				)
+			else
+				text = text .. align_right(
+					value,
+					numeric_width
+				)
+			end
+
+			if groups and groups[i] then
+				table.insert(spans, {
+					start_col = start_col,
+					end_col = #padding + #text,
+					group = groups[i],
+				})
+			end
+		end
+
+		add(text)
+
+		for _, span in ipairs(spans) do
+			highlight(
+				#lines - 1,
+				span.start_col,
+				span.end_col,
+				span.group
+			)
+		end
+	end
+
+	-- Metadata
+
+	local kind = context.kind
+
+	add()
+
+	add("Benchmark : " .. benchmark)
+	add("Profile   : " .. kind.name)
+	add("Metric    : " .. kind.sample)
+
+	if kind.sample == "cpu" then
+		add("Duration  : " .. (metadata.duration or "Unknown"))
+		add("Samples   : " .. (metadata.samples or "Unknown"))
+		add("CPU Usage : " .. (metadata.usage or "Unknown"))
+	else
+		add("Total     : " .. (metadata.total or "Unknown"))
+	end
+
+	add("Coverage  : " .. (metadata.coverage or "Unknown"))
+	add("Time      : " .. (metadata.time or "Unknown"))
+	add(
+		"Sort      : "
+		.. (state.sort == "self" and "Self" or "Total")
+	)
+
+	add(
+		"Runtime   : "
+		.. (state.hide_runtime and "Hidden" or "Visible")
+	)
+
+	add(
+		"Functions : "
+		.. #rows
+		.. " / "
+		.. total_rows
+	)
+
+	add()
+	separator()
+
+	-- Table
+
+	add()
+	add("HOT FUNCTIONS", "PprofTitle")
+
+	separator()
+
+	row({
+		"Function",
+		"Self",
+		state.sort == "self" and "Self % ↓" or "Self %",
+		"Total",
+		state.sort == "total" and "Total % ↓" or "Total %",
+	}, {
+		"PprofHeader",
+		"PprofHeader",
+		"PprofHeader",
+		"PprofHeader",
+		"PprofHeader",
+	})
+
+	separator()
+
+	if #rows == 0 then
+		add(
+			"No functions match the current filter",
+			"PprofHeader"
+		)
+	end
+
+	for _, item in ipairs(rows) do
+		row({
+			item.name,
+			item.flat,
+			item.flat_percent,
+			item.cumulative,
+			item.cumulative_percent,
+		}, {
+			[3] = percentage_highlight(
+				item.flat_percent
+			),
+			[5] = percentage_highlight(
+				item.cumulative_percent
+			),
+		})
+
+		state.line_map[#lines] = item
+	end
+
+	separator()
+	add()
+
+	-- Colored legend
+
+	local legend = {
+		{
+			text = "Low: <10%",
+			group = "PprofLow",
+		},
+		{
+			text = "Medium: 10-30%",
+			group = "PprofMedium",
+		},
+		{
+			text = "High: >=30%",
+			group = "PprofHigh",
+		},
+	}
+
+	local legend_text = ""
+
+	for i, item in ipairs(legend) do
+		if i > 1 then
+			legend_text = legend_text .. gap
+		end
+
+		local start_col = #padding + #legend_text
+
+		legend_text = legend_text .. item.text
+
+		highlight(
+			#lines,
+			start_col,
+			#padding + #legend_text,
+			item.group
+		)
+	end
+
+	add(legend_text)
+
+	add()
+	separator()
+	add()
+	add("COLUMN DESCRIPTION", "PprofTitle")
+	add()
+
+	local metric_descriptions = {
+		cpu = "CPU time",
+		inuse_space = "Retained memory",
+		inuse_objects = "Live object count",
+		alloc_space = "Allocated memory",
+		alloc_objects = "Allocation count",
+		delay = "Synchronization delay",
+		contentions = "Contention event count",
+	}
+
+	local metric = metric_descriptions[kind.sample]
+		or "Resource usage"
+
+	local descriptions = {
+		{
+			name = "Function",
+			text = "Function name",
+		},
+		{
+			name = "Self",
+			text = metric .. " attributed directly to the function",
+		},
+		{
+			name = "Self %",
+			text = "Direct share of the total profile value",
+		},
+		{
+			name = "Total",
+			text = metric .. " including called functions",
+		},
+		{
+			name = "Total %",
+			text = "Cumulative share of the total profile value",
+		},
+	}
+
+	for _, item in ipairs(descriptions) do
+		local name = align_left(item.name, 10)
+
+		add(name .. " : " .. item.text)
+
+		highlight(
+			#lines - 1,
+			#padding,
+			#padding + #item.name,
+			"PprofTitle"
+		)
+	end
+
+	add()
+	separator()
+	add()
+	local actions = {
+		"Enter: Source",
+		"s: Sort",
+		"f: Toggle Runtime",
+	}
+
+	if require("pprof.metrics").available(context) then
+		table.insert(actions, "m: Switch metric")
+	end
+
+	table.insert(actions, "r: Raw output")
+	table.insert(actions, "q: Close")
+
+	add(
+		table.concat(actions, "    "),
+		"PprofHeader"
+	)
+	add()
+
+	-- Buffer
+
+	ui.render_buffer(
+		buf,
+		ns,
+		lines,
+		highlights
+	)
+end
+
+-- Public API
+
 function M.open(benchmark, output, context)
-    local metadata, rows = parser.parse(output)
-    local function raw()
-        return ui.raw({ title = " Raw Pprof Output ", width = 0.95,
-            lines = vim.split(output, "\n", { plain = true }) })
-    end
-    if #rows == 0 then
-        notify("Cannot parse profiling results", vim.log.levels.WARN)
-        return raw()
-    end
-    local state = { sort = "self", hide_runtime = false }
-    return ui.report({
-        title = function() return " " .. context.kind.name .. " Profile " end, filetype = "go-pprof", width = 0.95,
-        state = state, state_reference = true,
-        components = {
-            { type = "lines", padding = "  ", items = function()
-                local kind = context.kind
-                local lines = { "", "Benchmark : " .. benchmark, "Profile   : " .. kind.name, "Metric    : " .. kind.sample }
-                if kind.sample == "cpu" then
-                    vim.list_extend(lines, { "Duration  : " .. (metadata.duration or "Unknown"),
-                        "Samples   : " .. (metadata.samples or "Unknown"), "CPU Usage : " .. (metadata.usage or "Unknown") })
-                else lines[#lines + 1] = "Total     : " .. (metadata.total or "Unknown") end
-                vim.list_extend(lines, { "Coverage  : " .. (metadata.coverage or "Unknown"),
-                    "Time      : " .. (metadata.time or "Unknown"), "Sort      : " .. (state.sort == "self" and "Self" or "Total"),
-                    "Runtime   : " .. (state.hide_runtime and "Hidden" or "Visible"),
-                    "Functions : " .. #prepare_rows(rows, state) .. " / " .. #rows })
-                return lines
-            end },
-            { type = "table", id = "functions", title = "HOT FUNCTIONS", controls = false,
-                row_id = "name", rows = function() return prepare_rows(rows, state) end,
-                columns = function() return {
-                    { key = "name", label = "Function", flex = 1 },
-                    { key = "flat", label = "Self", width = 12, align = "right" },
-                    { key = "flat_percent", label = state.sort == "self" and "Self % ↓" or "Self %", width = 12, align = "right", color = percentage_color },
-                    { key = "cumulative", label = "Total", width = 12, align = "right" },
-                    { key = "cumulative_percent", label = state.sort == "total" and "Total % ↓" or "Total %", width = 12, align = "right", color = percentage_color },
-                } end,
-                on_select = function(item, current) require("pprof.source").open(context, item, current.window.win) end },
-            { type = "segments", items = { { "  Low: <10%    ", "green" }, { "Medium: 10-30%    ", "yellow" }, { "High: >=30%", "red" } } },
-            { type = "heading", text = "COLUMN DESCRIPTION" },
-            { type = "lines", padding = "  ", items = function()
-                local descriptions = { cpu = "CPU time", inuse_space = "Retained memory", inuse_objects = "Live object count",
-                    alloc_space = "Allocated memory", alloc_objects = "Allocation count", delay = "Synchronization delay", contentions = "Contention event count" }
-                local metric = descriptions[context.kind.sample] or "Resource usage"
-                return { "Function   : Function name", "Self       : " .. metric .. " attributed directly to the function",
-                    "Self %     : Direct share of the total profile value", "Total      : " .. metric .. " including called functions",
-                    "Total %    : Cumulative share of the total profile value" }
-            end },
-        },
-        footer = function()
-            return "Enter Source · s Sort · f Toggle Runtime · "
-                .. (require("pprof.metrics").available(context) and "m Switch metric · " or "") .. "r Raw output · q Close"
-        end,
-        commands = {
-            s = { field = "sort", cycle = { "self", "total" } },
-            f = { field = "hide_runtime", toggle = true },
-            r = { run = raw },
-            m = {
-                pick = function(_, selected) require("pprof.metrics").select(context, selected) end,
-                load = function(_, done, _, updated)
-                    require("pprof").analyze(updated, function(new_output, new_context)
-                        if new_output == nil then done(); return end
-                        local new_metadata, new_rows = parser.parse(new_output)
-                        done({ output = new_output, context = new_context, metadata = new_metadata, rows = new_rows })
-                    end)
-                end,
-                target = "profile", focus = true,
-                loaded = function(data) output, context, metadata, rows = data.output, data.context, data.metadata, data.rows end,
-            },
-        },
-    })
+	setup_highlights()
+
+	local metadata, rows = parse(output)
+
+	if #rows == 0 then
+		notify(
+			"Cannot parse profiling results",
+			vim.log.levels.WARN
+		)
+
+		show_raw(output)
+		return
+	end
+
+	local win = Snacks.win({
+		position = "float",
+		width = 0.95,
+		height = 0.9,
+		border = "rounded",
+		title = " " .. context.kind.name .. " Profile ",
+		title_pos = "center",
+		wo = {
+			number = false,
+			relativenumber = false,
+			wrap = false,
+			cursorline = false,
+			signcolumn = "no",
+			foldcolumn = "0",
+			sidescrolloff = 0,
+		},
+	})
+
+	local state = {
+		sort = "self",
+		hide_runtime = false,
+	}
+
+	local function refresh()
+		if not vim.api.nvim_win_is_valid(win.win) then
+			return
+		end
+
+		vim.api.nvim_win_set_config(win.win, {
+			title = " " .. context.kind.name .. " Profile ",
+			title_pos = "center",
+		})
+
+		local cursor = vim.api.nvim_win_get_cursor(win.win)
+
+		render(
+			win,
+			benchmark,
+			metadata,
+			rows,
+			context,
+			state
+		)
+
+		local line_count = vim.api.nvim_buf_line_count(win.buf)
+
+		vim.api.nvim_win_set_cursor(win.win, {
+			math.min(cursor[1], line_count),
+			0,
+		})
+	end
+
+	vim.keymap.set("n", "s", function()
+		if state.sort == "self" then
+			state.sort = "total"
+		else
+			state.sort = "self"
+		end
+
+		refresh()
+	end, {
+		buffer = win.buf,
+		desc = "Toggle profile sorting",
+	})
+
+	vim.keymap.set("n", "f", function()
+		state.hide_runtime = not state.hide_runtime
+
+		refresh()
+	end, {
+		buffer = win.buf,
+		desc = "Toggle runtime functions",
+	})
+
+	local switching = false
+
+	vim.keymap.set("n", "m", function()
+		if switching then
+			return
+		end
+
+		require("pprof.metrics").select(
+			context,
+			function(updated)
+				switching = true
+
+				require("pprof").analyze(
+					updated,
+					function(new_output, new_context)
+						switching = false
+
+						if not vim.api.nvim_win_is_valid(win.win) then
+							return
+						end
+
+						local new_metadata, new_rows =
+							parse(new_output)
+
+						output = new_output
+						context = new_context
+						metadata = new_metadata
+						rows = new_rows
+
+						refresh()
+
+						if vim.api.nvim_win_is_valid(win.win) then
+							vim.api.nvim_set_current_win(win.win)
+						end
+					end
+				)
+			end
+		)
+	end, {
+		buffer = win.buf,
+		desc = "Switch profile metric",
+	})
+
+	vim.keymap.set("n", "<CR>", function()
+		local cursor = vim.api.nvim_win_get_cursor(win.win)
+
+		local item = state.line_map
+			and state.line_map[cursor[1]]
+
+		if not item then
+			return
+		end
+
+		require("pprof.source").open(
+			context,
+			item,
+			win.win
+		)
+	end, {
+		buffer = win.buf,
+		desc = "Open function source profile",
+	})
+
+	refresh()
+
+	vim.keymap.set("n", "r", function()
+		show_raw(output)
+	end, {
+		buffer = win.buf,
+		desc = "Show raw profiling output",
+	})
+
+	vim.api.nvim_win_set_cursor(
+		win.win,
+		{ 1, 0 }
+	)
 end
 
 return M

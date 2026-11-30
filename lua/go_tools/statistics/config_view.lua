@@ -1,7 +1,7 @@
 local M = {}
 
 local config = require("go_tools.statistics.config")
-local ui = require("core.ui")
+local settings = require("core.ui.settings")
 local adapter = require("core.ui.settings.adapter")
 
 local categories = {
@@ -160,7 +160,7 @@ local numeric = {
 }
 
 function M.open()
-    return ui.settings(adapter.flat({
+    return settings.open(adapter.flat({
         title = "Project Statistics Settings",
         config = config,
         categories = categories,

@@ -1,5 +1,4 @@
 local M = {}
-local list = require("core.ui.list")
 
 local ui = require("go_tools.duplicates.ui")
 local files_view = require("go_tools.duplicates.ui.files")
@@ -120,69 +119,317 @@ local function sort_value(package, sort)
     return package.density
 end
 
-function M.select(rows, state, index)
-    return list.select(rows, state, {
-        matches = function(row) return M.matches(row, state, (index or {})[row.name]) end,
-        value = sort_value,
-        tie = function(a, b) return a.name < b.name end,
-    })
+function M.select(packages, state, index)
+    local result = {}
+
+    index = index or {}
+
+    for _, package in ipairs(packages or {}) do
+        if M.matches(
+            package,
+            state,
+            index[package.name]
+        ) then
+            table.insert(result, package)
+        end
+    end
+
+    table.sort(result, function(a, b)
+        local av = sort_value(a, state.sort)
+        local bv = sort_value(b, state.sort)
+
+        if av == bv then
+            return a.name < b.name
+        end
+
+        if state.descending then
+            return av > bv
+        end
+
+        return av < bv
+    end)
+
+    return result
 end
 
-for method, callback in pairs(list.expansion(M.package_id)) do M[method] = callback end
+function M.is_expanded(state, package)
+    return state.expanded[M.package_id(package)]
+        == true
+end
 
-local function file_segments(file, width)
+function M.toggle(state, package)
+    local id = M.package_id(package)
+
+    state.expanded[id] = not state.expanded[id]
+end
+
+function M.expand(state, package)
+    state.expanded[M.package_id(package)] = true
+end
+
+function M.expand_all(state, packages)
+    for _, package in ipairs(packages) do
+        M.expand(state, package)
+    end
+end
+
+M.collapse_all = files_view.collapse_all
+
+local function render_controls(document, state)
+    local segments = {
+        { "  Filter: ", "text" },
+    }
+
+    local labels = {
+        all = "All",
+        affected = "Affected",
+        clean = "Clean",
+    }
+
+    for _, filter in ipairs(M.filters) do
+        table.insert(segments, {
+            " " .. labels[filter] .. " ",
+            state.filter == filter
+                and "active"
+                or "muted",
+        })
+    end
+
+    ui.segments(document, segments)
+
+    ui.segments(document, {
+        { "  Sort: ", "text" },
+        { M.sort_labels[state.sort], "blue" },
+        {
+            state.descending and " ↓" or " ↑",
+            "cyan",
+        },
+    })
+
+    if state.search ~= "" then
+        ui.segments(document, {
+            { "  Search: ", "text" },
+            { state.search, "cyan" },
+        })
+    end
+end
+
+local function render_file(document, file)
+    local name = vim.fs.basename(
+        file.relative_path or file.path
+    )
+
     local prefix = "      "
-    local suffix = string.format("  %s / %s lines  ·  %s", ui.number(file.duplicated_lines), ui.number(file.total_lines), ui.percent(file.density))
-    local available = width - ui.width(prefix) - ui.width(suffix)
+
+    local suffix = string.format(
+        "  %s / %s lines  ·  %s",
+        ui.number(file.duplicated_lines),
+        ui.number(file.total_lines),
+        ui.percent(file.density)
+    )
+
+    local available = document.width
+        - ui.width(prefix)
+        - ui.width(suffix)
+
     if available < 8 then
         suffix = "  " .. ui.percent(file.density)
-        available = math.max(1, width - ui.width(prefix) - ui.width(suffix))
+
+        available = math.max(
+            1,
+            document.width
+                - ui.width(prefix)
+                - ui.width(suffix)
+        )
     end
-    return { { prefix }, { ui.fit(vim.fs.basename(file.relative_path or file.path), available), "text" }, { suffix, ui.density_color(file.density) } }
-end
-local function details(package, files)
-    return {
-        { type = "segments", items = {
-            { "      Token density: ", "text" }, { ui.percent(package.token_density), ui.density_color(package.token_density) },
-            { "  ·  Tokens: ", "text" }, { ui.number(package.duplicated_tokens) .. " / " .. ui.number(package.total_tokens), "cyan" },
-        } },
-        { type = "segments", items = { { "      Duplicated lines: ", "text" }, { ui.number(package.duplicated_lines) .. " / " .. ui.number(package.total_lines), "cyan" } } },
-        { type = "space" },
-        { type = "text", text = "      No files", color = "muted", visible = #files == 0 },
-        { type = "entries", items = files_view.select(files, files_view.new_state()),
-            segments = function(file, _, _, _, document) return file_segments(file, document.width) end,
-            action = function(file) return { kind = "file", file = file } end, row_id = files_view.file_id },
-        { type = "space" },
-    }
+
+    ui.segments(document, {
+        { prefix },
+        {
+            ui.fit(name, available),
+            "text",
+        },
+        {
+            suffix,
+            ui.density_color(file.density),
+        },
+    }, {
+        kind = "file",
+        file = file,
+    }, files_view.file_id(file))
 end
 
-function M.components(result, state)
-    state = state or M.new_state()
-    local all = result.statistics.packages or {}
-    local index = M.index_files(result.statistics.files)
-    local packages = M.select(all, state, index)
-    return { { type = "collection", title = "Package duplication", label = "Showing packages", empty = "No matching packages",
-        state = state, rows = packages, total = #all, filters = M.filters, labels = { all = "All", affected = "Affected", clean = "Clean" }, sort_labels = M.sort_labels,
-        table = { type = "table", id = "duplicate-packages", controls = false, qualified_ids = false,
-        rows = packages, row_id = M.package_id,
-        is_expanded = function(package) return M.is_expanded(state, package) end,
-        columns = {
-            { key = "name", label = "Package", flex = 1, value = function(package)
-                return (M.is_expanded(state, package) and "▼ " or "▶ ") .. package.name
-            end },
-            { key = "files", label = "Files", width = 8, align = "right", format = "number" },
-            { key = "affected_files", label = "Affected", width = 10, align = "right", format = "number" },
-            { key = "duplicated_lines", label = "Duplicated", width = 12, align = "right", format = "number" },
-            { key = "density", label = "Density", width = 10, align = "right", format = ui.percent, color = ui.density_color },
+local function render_details(document, package, files)
+    ui.segments(document, {
+        { "      Token density: ", "text" },
+        {
+            ui.percent(package.token_density),
+            ui.density_color(package.token_density),
         },
-        row_actions = function(package) return { kind = "package", package = package } end,
-        details = function(package) return details(package, index[package.name] or {}) end,
- },
-    } }
+        { "  ·  Tokens: ", "text" },
+        {
+            ui.number(package.duplicated_tokens)
+                .. " / "
+                .. ui.number(package.total_tokens),
+            "cyan",
+        },
+    })
+
+    ui.segments(document, {
+        { "      Duplicated lines: ", "text" },
+        {
+            ui.number(package.duplicated_lines)
+                .. " / "
+                .. ui.number(package.total_lines),
+            "cyan",
+        },
+    })
+
+    ui.add(document, "")
+
+    if #files == 0 then
+        ui.add(
+            document,
+            "      No files",
+            "muted"
+        )
+    else
+        local state = files_view.new_state()
+
+        local sorted = files_view.select(
+            files,
+            state
+        )
+
+        for _, file in ipairs(sorted) do
+            render_file(document, file)
+        end
+    end
+
+    ui.add(document, "")
+end
+
+local function render_package(
+    document,
+    package,
+    state,
+    columns,
+    files
+)
+    local expanded = M.is_expanded(
+        state,
+        package
+    )
+
+    local label = (expanded and "▼ " or "▶ ")
+        .. package.name
+
+    columns[5].color = ui.density_color(
+        package.density
+    )
+
+    ui.table_row(document, columns, {
+        label,
+        ui.number(package.files),
+        ui.number(package.affected_files),
+        ui.number(package.duplicated_lines),
+        ui.percent(package.density),
+    }, {
+        kind = "package",
+        package = package,
+    }, M.package_id(package))
+
+    if expanded then
+        render_details(
+            document,
+            package,
+            files
+        )
+    end
 end
 
 function M.render(document, result, state)
-    require("core.ui").compose(document, M.components(result, state), state)
+    state = state or M.new_state()
+
+    local stats = result.statistics
+
+    local all = stats.packages or {}
+
+    local index = M.index_files(stats.files)
+
+    local packages = M.select(
+        all,
+        state,
+        index
+    )
+
+    ui.heading(document, "Package duplication")
+
+    render_controls(document, state)
+
+    ui.add(document, "")
+
+    ui.metric(
+        document,
+        "Showing packages",
+        string.format(
+            "%d / %d",
+            #packages,
+            #all
+        ),
+        "cyan"
+    )
+
+    ui.add(document, "")
+
+    if #packages == 0 then
+        ui.empty(document, "No matching packages")
+        return
+    end
+
+    local columns = ui.columns(document, {
+        {
+            name = "Package",
+            color = "text",
+        },
+        {
+            name = "Files",
+            width = 8,
+            right = true,
+        },
+        {
+            name = "Affected",
+            width = 10,
+            right = true,
+        },
+        {
+            name = "Duplicated",
+            width = 12,
+            right = true,
+        },
+        {
+            name = "Density",
+            width = 10,
+            right = true,
+        },
+    })
+
+    if not columns then
+        ui.empty(document, "Window is too narrow")
+        return
+    end
+
+    ui.table_header(document, columns)
+
+    for _, package in ipairs(packages) do
+        render_package(
+            document,
+            package,
+            state,
+            columns,
+            index[package.name] or {}
+        )
+    end
 end
 
 return M

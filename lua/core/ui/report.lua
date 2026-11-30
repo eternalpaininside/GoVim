@@ -27,11 +27,17 @@ function M.open(spec)
         state = state, state_reference = true, defer = true, tabs = tabs,
         title = resolve(spec.title, state),
         on_close = function(current)
-            if spec.return_to and vim.api.nvim_win_is_valid(spec.return_to) then vim.api.nvim_set_current_win(spec.return_to) end
-            if spec.on_close then spec.on_close(current) end
+            if spec.return_to 
+				and vim.api.nvim_win_is_valid(spec.return_to) then 
+				vim.api.nvim_set_current_win(spec.return_to) 
+			end
+            if spec.on_close then 
+				spec.on_close(current) 
+			end
         end,
         after_render = function(current)
-            if type(spec.title) == "function" then current.window:configure({ title = spec.title(state, current), title_pos = "center" }) end
+            if type(spec.title) == "function" then 
+				current.window:configure({ title = spec.title(state, current), title_pos = "center" }) end
             if spec.after_render then spec.after_render(current) end
         end,
         components = function(_, current)

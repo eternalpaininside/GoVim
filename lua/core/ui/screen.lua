@@ -63,50 +63,15 @@ function Screen:activate()
 
 	if type(action) == "function" then
 		action(self)
-    elseif type(action) == "table" then
-        local callback = action.expand or action.jump or action.activate
-        if callback then callback(self)
-        elseif self.command then
-            local line = vim.api.nvim_win_get_cursor(self.window.win)[1]
-            local component = (self.document.row_tables or {})[line]
-            if component and type(component.on_select) == "table" then
-                self:command(vim.tbl_extend("force", { raw = true }, component.on_select))
-            end
-        end
 	end
 end
 
-function Screen:choose(field, modes, after, table_id)
-    vim.ui.select(modes, {
-        prompt = "Select " .. field,
-        format_item = function(item)
-            return (item.label or item.name or tostring(item.value))
-                .. (self.state[field] == item.value and " (active)" or "")
-        end,
-    }, function(item)
-        if not item or not self:valid() then return end
-        self.state[field] = item.value
-        if after then after(self) end
-        self:render()
-        if table_id then require("core.ui.components.table").select_first({ id = table_id }, self) end
-    end)
-end
-
-function Screen:select(id)
-	for row, value in pairs((self.document or {}).ids or {}) do
-		if value == id then
-			vim.api.nvim_win_set_cursor(self.window.win, { row, 0 })
-			return
-		end
-	end
-end
-
-function Screen:render(selected_id)
+function Screen:render()
 	if not self:valid() then
 		return
 	end
 
-	local selected = selected_id or self:selected_id()
+	local selected = self:selected_id()
 	local size = self.window:size()
 
 	local document = functional.new(
@@ -120,29 +85,15 @@ function Screen:render(selected_id)
 	)
 
 	self.document = document
-	self.state.document = document
-	self:bind()
 
 	functional.render(
 		self.window,
 		document,
 		selected
 	)
-	if self.options.footer then
-		local footer = self.options.footer
-		if type(footer) == "function" then footer = footer(self.state, self) end
-		functional.footer(self.window, footer or "")
-	end
-	if self.options.after_render then self.options.after_render(self) end
 end
 
 function Screen:map(key, callback)
-    if not self.binding then
-        self.manual_actions = self.manual_actions or {}
-        self.manual_actions[key] = callback
-    end
-	self.bound_keys = self.bound_keys or {}
-	self.bound_keys[key] = true
 	self.window:map(key, function()
 		if self:valid() then
 			callback(self)
@@ -151,11 +102,6 @@ function Screen:map(key, callback)
 end
 
 function Screen:bind()
-    self.binding = true
-	for key in pairs(self.bound_keys or {}) do
-		pcall(vim.keymap.del, "n", key, { buffer = self.window.buf })
-	end
-	self.bound_keys = {}
 	self:map("q", function(screen)
 		screen:close()
 	end)
@@ -167,14 +113,6 @@ function Screen:bind()
 	self:map("<CR>", function(screen)
 		screen:activate()
 	end)
-	if self.options.tabs then
-        functional.bind_tabs(function(key, callback) self:map(key, callback) end,
-            self.options.tabs, function() return self.state[self.options.tab_key or "tab"] end,
-            function(tab)
-                if self.options.on_tab then self.options.on_tab(tab, self)
-                else self:set(self.options.tab_key or "tab", tab) end
-            end)
-    end
 	renderer.bind(self.options.components, self)
 
 	for key, callback in pairs(
@@ -182,8 +120,6 @@ function Screen:bind()
 	) do
 		self:map(key, callback)
 	end
-    for key, callback in pairs(self.manual_actions or {}) do self:map(key, callback) end
-    self.binding = false
 end
 
 function Screen:close()
@@ -203,7 +139,7 @@ function M.open(options)
 
 	local self = setmetatable({
 		options = options,
-		state = options.state_reference and options.state or vim.deepcopy(options.state or {}),
+		state = vim.deepcopy(options.state or {}),
 		document = nil,
 		closed = false,
 	}, Screen)
@@ -226,18 +162,8 @@ function M.open(options)
 	vim.wo[self.window.win].cursorline = true
 
 	local ok, err = pcall(function()
-		vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, {
-			group = self.window.group,
-			callback = function()
-				vim.schedule(function()
-					if not self:valid() then return end
-					local geometry = window.geometry({ width = options.width or 0.94, height = options.height or 0.90 })
-					self.window:configure(geometry)
-					self:render()
-				end)
-			end,
-		})
-		if not options.defer then self:render() end
+		self:bind()
+		self:render()
 	end)
 
 	if not ok then
