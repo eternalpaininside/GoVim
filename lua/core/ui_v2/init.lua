@@ -12,4 +12,10 @@ function M.application(options)
 	).open(options)
 end
 
+function M.settings(options)
+	return require(
+		"core.ui.settings"
+	).open(options)
+end
+
 return M

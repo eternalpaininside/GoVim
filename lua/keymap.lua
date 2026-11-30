@@ -590,10 +590,6 @@ map("n", "<leader>vx", function()
 	require("coverage").clear()
 end, { desc = "Clear coverage" })
 
-map("n", "<leader>vh", function()
-	require("coverage").open_history()
-end, { desc = "Coverage History" })
-
 map("n", "<leader>vS", function()
 	require("coverage").save_snapshot()
 end, { desc = "Save Coverage Snapshot" })
@@ -602,12 +598,8 @@ map("n", "<leader>vl", function()
 	require("coverage").restore_latest()
 end, { desc = "Restore Latest Coverage" })
 
-map("n", "<leader>vb", function()
-	require("coverage").compare()
-end, { desc = "Compare Coverage Snapshots" })
-
 map("n", "<leader>vC", function()
-	require("coverage.config_view").open()
+	require("coverage.view").open()
 end, {
 	desc = "Coverage settings",
 })

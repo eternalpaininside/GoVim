@@ -8,6 +8,33 @@ local config = require("coverage.config")
 
 local M = {}
 
+local comparison_sessions = {}
+
+local function restore_comparison(root, result)
+	if not result then
+		return nil
+	end
+
+	local baseline
+	local candidate
+
+	for _, entry in ipairs(history.list(root)) do
+		if entry.id == result.baseline.id then
+			baseline = entry
+		end
+
+		if entry.id == result.candidate.id then
+			candidate = entry
+		end
+	end
+
+	if not baseline or not candidate then
+		return nil
+	end
+
+	return comparison.build(baseline, candidate)
+end
+
 local sort_modes = {
 	{ label = "Name",                 value = "name" },
 	{ label = "Coverage ascending",   value = "coverage_asc" },
@@ -200,6 +227,7 @@ local function report_components(context)
 		{
 			type = "cards",
 			columns = 4,
+			large = true,
 			source = "current.stats",
 
 			fields = {
@@ -603,8 +631,10 @@ local function history_components(context, session)
 					label = "DELTA",
 					width = 12,
 					align = "right",
-					value = function(entry) return deltas[entry.id] and string.format("%+.2f pp", deltas[entry.id]) or
-						"N/A" end,
+					value = function(entry)
+						return deltas[entry.id] and string.format("%+.2f pp", deltas[entry.id]) or
+							"N/A"
+					end,
 					color = function(_, entry)
 						local delta = deltas[entry.id]
 						if not delta or math.abs(delta) < 0.000001 then return "muted" end
@@ -626,41 +656,105 @@ local function history_components(context, session)
 end
 
 local function history_tab(root, session)
+	local function refresh_report(context)
+		session.report = nil
+
+		context.application:load(
+			context.application.tabs.report,
+			false
+		)
+	end
+
 	return {
 		id = "history",
 		label = "History",
+
 		data = provider.history(root),
+
 		footer =
 		"Tab Switch | Enter Open | a Activate | n Rename | d Delete | D Clear | s Sort | f Filter | r Refresh | q Close",
-		components = function(context) return history_components(context, session) end,
+
+		components = function(context)
+			return history_components(context, session)
+		end,
+
 		actions = {
-			a = { target = "selected", refresh = true, handler = coverage.activate_history_entry },
+			a = {
+				target = "selected",
+				refresh = true,
+
+				handler = function(entry, context)
+					local ok =
+						coverage.activate_history_entry(entry)
+
+					if ok then
+						refresh_report(context)
+					end
+
+					return ok
+				end,
+			},
+
 			n = {
 				target = "selected",
 				async = true,
 				refresh = true,
+
 				handler = function(entry, context, done)
-					vim.ui.input({ prompt = "Snapshot name: ", default = entry.name or "" }, function(name)
-						if name == nil or not context.application:valid() then
-							done(false); return
+					vim.ui.input({
+						prompt = "Snapshot name: ",
+						default = entry.name or "",
+					}, function(name)
+						if name == nil
+							or not context.application:valid() then
+							done(false)
+							return
 						end
-						local ok, err = history.rename(entry, name)
+
+						local ok, err =
+							history.rename(entry, name)
+
+						if ok
+							and session.report
+							and session.report.history_id == entry.id then
+							session.report.history_name = name
+						end
+
 						done(ok, err)
 					end)
-				end
+				end,
 			},
+
 			d = {
 				target = "selected",
 				confirm = "Delete selected snapshot?",
 				refresh = true,
-				handler = function(entry) return coverage.delete_history_entry(entry) end
+
+				handler = function(entry, context)
+					local ok =
+						coverage.delete_history_entry(entry)
+
+					if not ok then
+						return false
+					end
+
+					refresh_report(context)
+
+					return true
+				end,
 			},
+
 			D = {
 				confirm = "Delete all coverage snapshots?",
 				refresh = true,
-				handler = function()
-					if root then coverage.clear_history(root) end; return true
-				end
+
+				handler = function(context)
+					coverage.clear_history(root)
+
+					refresh_report(context)
+
+					return true
+				end,
 			},
 		},
 	}
@@ -774,30 +868,159 @@ local function comparison_source(node, context, session)
 	})
 end
 
-local function comparison_components(context, session)
-	local result, node = session.comparison, context.current
-	if not result or not node then
-		return { { type = "text", text = "  No comparison. Press c to select two snapshots.", color = "muted", selectable = true } }
+local function comparison_selector(context, session)
+	local result = session.comparison
+
+	local function select_snapshots()
+		coverage.select_comparison(function(value)
+			if not context.application:valid() then
+				return
+			end
+
+			session.comparison = value
+			session.saved.comparison = value
+
+			context.application:load(
+				context.application.tabs.comparison,
+				false
+			)
+		end, context.root)
 	end
-	local metric = session.metric
-	local components = {
-		{ type = "heading", text = "COVERAGE COMPARISON" },
-		{ type = "text",    text = "  Baseline: " .. snapshot_name(result.baseline),       color = "muted" },
-		{ type = "text",    text = "  Candidate: " .. snapshot_name(result.candidate),     color = "muted" },
-		{ type = "text",    text = "  " .. context.breadcrumb .. "    Metric: " .. metric, color = "muted" },
+
+	return {
 		{
-			type = "cards",
-			columns = 3,
-			items = {
-				{ label = "Baseline",  value = format_metric(metric_value(node.stats.old, metric), metric), color = "cyan" },
-				{ label = "Candidate", value = format_metric(metric_value(node.stats.new, metric), metric), color = "cyan" },
-				{ label = "Delta",     value = format_metric(metric_delta(node, metric), metric, true),     color = delta_color(metric_delta(node, metric), metric) },
-			}
+			type = "heading",
+			text = "COVERAGE COMPARISON",
+		},
+		{
+			type = "text",
+
+			text = "  Baseline: "
+				.. (
+					result
+					and snapshot_name(result.baseline)
+					or "Not selected"
+				),
+
+			color = result and "cyan" or "muted",
+		},
+		{
+			type = "text",
+
+			text = "  Candidate: "
+				.. (
+					result
+					and snapshot_name(result.candidate)
+					or "Not selected"
+				),
+
+			color = result and "cyan" or "muted",
+		},
+		{
+			type = "space",
+		},
+		{
+			type = "text",
+			id = "select-snapshots",
+
+			text = result
+				and "  [ Change snapshots ]"
+				or "  [ Select snapshots ]",
+
+			color = "blue",
+			selectable = true,
+			on_select = select_snapshots,
+		},
+		{
+			type = "space",
+		},
+		{
+			type = "separator",
+		},
+	}
+end
+
+local function comparison_components(context, session)
+	local result = session.comparison
+	local node = context.current
+
+	local components =
+		comparison_selector(context, session)
+
+	if not result or not node then
+		components[#components + 1] = {
+			type = "text",
+
+			text = "  Select two snapshots to compare coverage.",
+
+			color = "muted",
+		}
+
+		return components
+	end
+
+	local metric = session.metric
+
+	components[#components + 1] = {
+		type = "text",
+
+		text = "  "
+			.. context.breadcrumb
+			.. "    Metric: "
+			.. metric,
+
+		color = "muted",
+	}
+
+	components[#components + 1] = {
+		type = "cards",
+		columns = 3,
+		large = true,
+
+		items = {
+			{
+				label = "Baseline",
+
+				value = format_metric(
+					metric_value(node.stats.old, metric),
+					metric
+				),
+
+				color = "cyan",
+			},
+			{
+				label = "Candidate",
+
+				value = format_metric(
+					metric_value(node.stats.new, metric),
+					metric
+				),
+
+				color = "cyan",
+			},
+			{
+				label = "Delta",
+
+				value = format_metric(
+					metric_delta(node, metric),
+					metric,
+					true
+				),
+
+				color = delta_color(
+					metric_delta(node, metric),
+					metric
+				),
+			},
 		},
 	}
 	if node.children_unavailable or node.ambiguous then
-		components[#components + 1] = { type = "text", text =
-		"  Function comparison unavailable: stale source or ambiguous identity.", color = "yellow" }
+		components[#components + 1] = {
+			type = "text",
+			text =
+			"  Function comparison unavailable: stale source or ambiguous identity.",
+			color = "yellow"
+		}
 	end
 	components[#components + 1] = {
 		type = "table",
@@ -851,10 +1074,19 @@ end
 
 local function comparison_tab(root, session)
 	local function replace(context, result)
-		if not context.application:valid() then return end
+		if not context.application:valid() then
+			return
+		end
+
 		session.comparison = result
-		context.application:load(context.application.tabs.comparison, false)
+		session.saved.comparison = result
+
+		context.application:load(
+			context.application.tabs.comparison,
+			false
+		)
 	end
+
 	return {
 		id = "comparison",
 		label = "Comparison",
@@ -888,10 +1120,16 @@ local function comparison_tab(root, session)
 					vim.ui.select(metrics, { prompt = "Comparison metric" }, function(metric)
 						if metric and context.application:valid() then
 							session.metric = metric
+							session.saved.metric = metric
+
 							-- Statement counts have no improvement/regression direction.
 							local state = context.application.screen.components_state["comparison:comparison"]
-							if metric == "statements" and state and (state.filter == "improved" or state.filter == "regressed") then state.filter =
-								"all" end
+							if metric == "statements"
+								and state
+								and (state.filter == "improved" or state.filter == "regressed") then
+								state.filter =
+								"all"
+							end
 							context.application:render()
 						end
 					end)
@@ -1010,50 +1248,62 @@ local descriptions = {
 	},
 }
 
-
-local function settings_tab()
-	local settings = require("core.ui.settings.adapter").nested({
-		title = "COVERAGE SETTINGS",
-		config = config,
-		categories = config.schema,
-		descriptions = descriptions,
-		integer_numbers = true,
-	})
-	return {
-		id = "settings",
-		label = "Settings",
-		footer =
-		"Tab Switch | ]/[ Category | ,1-,5 Category | Enter Edit | r Reset field | R Reset category | X Reset all | q Close",
-		components = {
-			vim.tbl_extend("force", settings, {
-				type = "settings",
-				id = "settings",
-				-- Keep outer Tab/1-4 navigation available on every settings row.
-				keys = { next = "]", previous = "[", prefix = "," },
-			}),
-		},
-	}
-end
-
 local function open_application(report, options)
 	options = options or {}
-	local root = options.root or (report and report.root) or coverage.get_root()
-	if not root and options.active ~= "settings" then
-		notify("Go module not found"); return
+
+	local root = options.root
+		or (report and report.root)
+		or coverage.get_root()
+
+	if not root then
+		notify("Go module not found")
+		return
 	end
-	local session = { report = report, comparison = options.comparison, metric = config.comparison.default_metric }
+
+	local saved = comparison_sessions[root] or {}
+
+	comparison_sessions[root] = saved
+
+	local session = {
+		report = report,
+
+		comparison = options.comparison
+			or saved.comparison,
+
+		metric = saved.metric
+			or config.comparison.default_metric,
+
+		saved = saved,
+	}
+
 	local report_definition = report_tab(root, report)
-	-- The existing Report renderer and actions are preserved; only its data source is replaceable.
+
 	report_definition.data = provider.report(root)
-	report_definition.data.load = function() return session.report or coverage.get_statistics(root) end
+
+	report_definition.data.load = function()
+		return session.report
+			or coverage.get_statistics(root)
+	end
+
 	return ui.application({
 		title = "Go Coverage",
 		filetype = "go-coverage",
+
 		width = 0.95,
 		height = 0.90,
+
 		active = options.active or "report",
-		context = { root = root, source_win = vim.api.nvim_get_current_win() },
-		tabs = { report_definition, history_tab(root, session), comparison_tab(root, session), settings_tab() },
+
+		context = {
+			root = root,
+			source_win = vim.api.nvim_get_current_win(),
+		},
+
+		tabs = {
+			report_definition,
+			history_tab(root, session),
+			comparison_tab(root, session),
+		},
 	})
 end
 
@@ -1062,18 +1312,35 @@ function M.open(report)
 end
 
 function M.open_history(root)
-	return open_application(nil, { root = root, active = "history" })
+	return open_application(nil, {
+		root = root,
+		active = "history",
+	})
 end
 
 function M.open_comparison(result)
 	if not result then
-		notify("No coverage comparison"); return
+		notify("No coverage comparison")
+		return
 	end
-	return open_application(nil, { root = result.root, active = "comparison", comparison = result })
+
+	return open_application(nil, {
+		root = result.root,
+		active = "comparison",
+		comparison = result,
+	})
 end
 
 function M.open_settings()
-	return open_application(nil, { active = "settings" })
+	local adapter = require("core.ui.settings.adapter")
+
+	return ui.settings(adapter.nested({
+		title = "Coverage Settings",
+		config = config,
+		categories = config.schema,
+		descriptions = descriptions,
+		integer_numbers = true,
+	}))
 end
 
 return M

@@ -372,23 +372,23 @@ function M.clear()
 end
 
 function M.get_statistics(root)
-    local result = M.get_result(root)
+	local result = M.get_result(root)
 
-    if not result then
-        return nil
-    end
+	if not result then
+		return nil
+	end
 
-    return require("coverage.statistics").build(result)
+	return require("coverage.statistics").build(result)
 end
 
 function M.get_history(root)
-    root = root or get_root()
+	root = root or get_root()
 
-    if not root then
-        return {}
-    end
+	if not root then
+		return {}
+	end
 
-    return history.list(root)
+	return history.list(root)
 end
 
 function M.restore_latest()
@@ -511,7 +511,7 @@ function M.open_history()
 		return
 	end
 
-	require("coverage.history_view").open(root)
+	return require("coverage.view").open_history(root)
 end
 
 function M.activate_history_entry(entry)
