@@ -571,6 +571,69 @@ local function render_header(
 	doc:segments(segments)
 end
 
+local function tree_children(component, row)
+	local accessor = component.tree.children or "children"
+
+	if type(accessor) == "function" then
+		return accessor(row) or {}
+	end
+
+	return row[accessor] or {}
+end
+
+local function flatten_tree(
+	component,
+	columns,
+	rows,
+	state,
+	screen,
+	depth,
+	parent_id
+)
+	local result = {}
+
+	for _, item in ipairs(rows) do
+		if parent_id then
+			item.id = parent_id .. "/" .. item.id
+		end
+
+		local children = tree_children(
+			component,
+			item.data
+		)
+
+		item.depth = depth
+		item.has_children = #children > 0
+		item.expanded = state.expanded[item.id] == true
+
+		result[#result + 1] = item
+
+		if item.has_children and item.expanded then
+			local nested = prepare_rows(
+				component,
+				columns,
+				children,
+				state,
+				screen
+			)
+
+			local descendants = flatten_tree(
+				component,
+				columns,
+				nested,
+				state,
+				screen,
+				depth + 1,
+				item.id
+			)
+
+			vim.list_extend(result, descendants)
+		end
+	end
+
+	return result
+end
+
 local function render_row(
 	doc,
 	component,
@@ -584,15 +647,34 @@ local function render_row(
 	}
 
 	for index, column in ipairs(columns) do
+		local value = format_value(item.data, column)
+
+		if component.tree and index == 1 then
+			local indent = string.rep(
+				" ",
+				(item.depth or 0)
+				* (component.tree.indent or 4)
+			)
+
+			local marker = "  "
+
+			if item.has_children then
+				marker = item.expanded and "▼ " or "▶ "
+			end
+
+			value = indent .. marker .. value
+		end
+
 		segments[#segments + 1] = {
 			text = document.fit(
-				format_value(item.data, column),
+				value,
 				widths[index],
 				column.align
 			),
 
-			color = get_color(item.data, column)
-				or "text",
+			color = get_value(item.data, column) ~= nil
+				and (get_color(item.data, column) or "text")
+				or "muted",
 		}
 
 		if index < #columns then
@@ -602,148 +684,193 @@ local function render_row(
 		end
 	end
 
+	local interactive = component
+
+	if component.tree then
+		interactive = vim.tbl_extend(
+			"force",
+			{},
+			component,
+			{
+				on_select = function(row, screen, selected)
+					if item.has_children then
+						component.toggle_tree(item.id, screen)
+						return
+					end
+
+					if component.on_select then
+						component.on_select(row, screen, selected)
+					end
+				end,
+			}
+		)
+	end
+
 	doc:segments(segments, {
 		id = item.id,
 		data = item.data,
-		component = component,
+		component = interactive,
 		selectable = true,
 	})
 end
 
 function M.render(doc, component, screen)
-    assert(
-        type(component.id) == "string",
-        "Table component requires a string id"
-    )
+	assert(
+		type(component.id) == "string",
+		"Table component requires a string id"
+	)
 
-    local definitions = resolve(
-        component.columns,
-        screen
-    )
+	local definitions = resolve(
+		component.columns,
+		screen
+	)
 
-    local columns = {}
+	local columns = {}
 
-    for _, definition in ipairs(definitions or {}) do
-        if resolve(definition.visible, screen) ~= false then
-            local column = vim.tbl_extend(
-                "force",
-                {},
-                definition
-            )
+	for _, definition in ipairs(definitions or {}) do
+		if resolve(definition.visible, screen) ~= false then
+			local column = vim.tbl_extend(
+				"force",
+				{},
+				definition
+			)
 
-            column.label = resolve(
-                definition.label,
-                screen
-            )
+			column.label = resolve(
+				definition.label,
+				screen
+			)
 
-            columns[#columns + 1] = column
-        end
-    end
+			columns[#columns + 1] = column
+		end
+	end
 
-    assert(#columns > 0, "Table requires columns")
+	assert(#columns > 0, "Table requires columns")
 
-    local source = resolve(
-        component.rows,
-        screen
-    ) or {}
+	local source = resolve(
+		component.rows,
+		screen
+	) or {}
 
-    local state = screen:component_state(
-        component.id,
-        {
-            sort = component.sort,
-            descending = component.descending == true,
-            filter = component.default_filter or "",
-        }
-    )
+	local state = screen:component_state(
+		component.id,
+		{
+			sort = component.sort,
+			descending = component.descending == true,
+			filter = component.default_filter or "",
+		}
+	)
 
-    local rows = prepare_rows(
-        component,
-        columns,
-        source,
-        state,
-        screen
-    )
+	local rows = prepare_rows(
+		component,
+		columns,
+		source,
+		state,
+		screen
+	)
 
-    local widths, gap = calculate_widths(
-        columns,
-        math.max(1, doc.width - 4)
-    )
+	state.expanded = state.expanded or {}
 
-    local interactive = vim.tbl_extend(
-        "force",
-        {},
-        component,
-        {
-            actions = create_actions(
-                component,
-                columns,
-                state
-            ),
-        }
-    )
+	if component.tree then
+		rows = flatten_tree(
+			component,
+			columns,
+			rows,
+			state,
+			screen,
+			0,
+			nil
+		)
+	end
 
-    if component.title then
-        doc:heading(component.title)
-    end
+	local widths, gap = calculate_widths(
+		columns,
+		math.max(1, doc.width - 4)
+	)
 
-    if component.show_status ~= false then
-        render_status(
-            doc,
-            component,
-            columns,
-            rows,
-            #source,
-            state
-        )
+	local interactive = vim.tbl_extend(
+		"force",
+		{},
+		component,
+		{
+			actions = create_actions(
+				component,
+				columns,
+				state
+			),
+		}
+	)
 
-        doc:space()
-    end
+	if component.tree then
+		interactive.toggle_tree = function(id, current_screen)
+			state.expanded[id] = not state.expanded[id]
 
-    render_header(
-        doc,
-        columns,
-        widths,
-        gap,
-        state
-    )
+			current_screen:render()
+			current_screen:select(id)
+		end
+	end
 
-    doc:separator()
+	if component.title then
+		doc:heading(component.title)
+	end
 
-    if #rows == 0 then
-        local empty = vim.tbl_extend(
-            "force",
-            {},
-            interactive
-        )
+	if component.show_status ~= false then
+		render_status(
+			doc,
+			component,
+			columns,
+			rows,
+			#source,
+			state
+		)
 
-        empty.on_select = nil
+		doc:space()
+	end
 
-        doc:add(
-            "  " .. (
-                component.empty_text
-                or "No matching rows"
-            ),
-            {
-                color = "muted",
-                id = component.id .. ":empty",
-                component = empty,
-                selectable = true,
-            }
-        )
+	render_header(
+		doc,
+		columns,
+		widths,
+		gap,
+		state
+	)
 
-        return
-    end
+	doc:separator()
 
-    for _, item in ipairs(rows) do
-        render_row(
-            doc,
-            interactive,
-            columns,
-            widths,
-            gap,
-            item
-        )
-    end
+	if #rows == 0 then
+		local empty = vim.tbl_extend(
+			"force",
+			{},
+			interactive
+		)
+
+		empty.on_select = nil
+
+		doc:add(
+			"  " .. (
+				component.empty_text
+				or "No matching rows"
+			),
+			{
+				color = "muted",
+				id = component.id .. ":empty",
+				component = empty,
+				selectable = true,
+			}
+		)
+
+		return
+	end
+
+	for _, item in ipairs(rows) do
+		render_row(
+			doc,
+			interactive,
+			columns,
+			widths,
+			gap,
+			item
+		)
+	end
 end
 
 return M

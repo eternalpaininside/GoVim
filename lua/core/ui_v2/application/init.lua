@@ -5,6 +5,7 @@ local binding = require("core.ui_v2.application.binding")
 local provider_engine = require("core.ui_v2.application.provider")
 local hierarchy_engine = require("core.ui_v2.application.hierarchy")
 local action_engine = require("core.ui_v2.application.actions")
+local navigation = require("core.ui_v2.navigation")
 
 local Application = {}
 Application.__index = Application
@@ -127,21 +128,21 @@ function Application:switch(id)
 end
 
 function Application:enter(tab, node)
-	if not tab.hierarchy then
-		return false
-	end
+    if not tab.hierarchy then
+        return false
+   end
 
-	local entered = tab.hierarchy:enter(
-		node,
-		self.screen:save_view()
-	)
+    local entered = tab.hierarchy:enter(
+        node,
+        self.screen:save_view()
+    )
 
-	if entered then
-		self:render()
-		self.screen:select_first()
-	end
+    if entered then
+        self:render()
+        navigation.first_selectable(self.screen)
+    end
 
-	return entered
+    return entered
 end
 
 function Application:back(tab)

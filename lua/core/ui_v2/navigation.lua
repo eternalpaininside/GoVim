@@ -58,20 +58,14 @@ function M.move(screen, direction, count)
 	end
 
 	if direction < 0
-		and screen.window:cursor()[1] <= rows[1] then
-		reveal_header(screen)
+		and not target then
+		M.first(screen)
 	end
 end
 
 function M.first(screen)
-	local rows = screen.document
-		and screen.document.selectable
-
-	if rows and rows[1] then
-		screen.window:set_cursor(rows[1], 0)
-
-		reveal_header(screen)
-	end
+	screen.window:set_cursor(1, 0)
+	reveal_header(screen)
 end
 
 function M.last(screen)
@@ -226,6 +220,17 @@ function M.bind(events)
 	end)
 
 	events:set_default("<CR>", M.activate)
+end
+
+function M.first_selectable(screen)
+    local rows = screen.document
+        and screen.document.selectable
+
+    if rows and rows[1] then
+        screen.window:set_cursor(rows[1], 0)
+    else
+        M.first(screen)
+    end
 end
 
 return M

@@ -599,7 +599,7 @@ map("n", "<leader>vl", function()
 end, { desc = "Restore Latest Coverage" })
 
 map("n", "<leader>vC", function()
-	require("coverage.view").open()
+	require("coverage.view").open_settings()
 end, {
 	desc = "Coverage settings",
 })
