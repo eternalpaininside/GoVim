@@ -34,6 +34,10 @@ local function get_root()
 	return vim.uv.fs_realpath(root) or root
 end
 
+function M.get_root()
+	return get_root()
+end
+
 local function get_directory(root)
 	local name = vim.fs.basename(root)
 	local hash = vim.fn.sha256(root):sub(1, 12)
@@ -367,26 +371,24 @@ function M.clear()
 	notify("Coverage cleared")
 end
 
-function M.get_statistics()
-	local result = M.get_result()
+function M.get_statistics(root)
+    local result = M.get_result(root)
 
-	if not result then
-		return nil
-	end
+    if not result then
+        return nil
+    end
 
-	return require(
-		"coverage.statistics"
-	).build(result)
+    return require("coverage.statistics").build(result)
 end
 
-function M.get_history()
-	local root = get_root()
+function M.get_history(root)
+    root = root or get_root()
 
-	if not root then
-		return {}
-	end
+    if not root then
+        return {}
+    end
 
-	return history.list(root)
+    return history.list(root)
 end
 
 function M.restore_latest()
@@ -428,7 +430,7 @@ function M.restore_latest()
 	show_summary(result)
 end
 
-function M.load_history_entry(entry)
+function M.load_history_report(entry)
 	local report, err = history.load_statistics(
 		entry
 	)

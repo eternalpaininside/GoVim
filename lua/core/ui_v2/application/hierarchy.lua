@@ -24,6 +24,12 @@ function Hierarchy:can_enter(node)
         return false
     end
 
+    local resolver = self.provider.definition.can_enter
+
+    if resolver then
+        return resolver(node)
+    end
+
     return #self.provider:children(node) > 0
 end
 
