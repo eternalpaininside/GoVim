@@ -480,31 +480,600 @@ local function report_tab(root, report)
 	}
 end
 
-function M.open(report)
-	local root = report and report.root
-		or coverage.get_root()
+local comparison = require("coverage.comparison")
 
-	if not root then
-		notify("Go module not found")
+local function snapshot_name(entry)
+	if entry.name and entry.name ~= "" then
+		return entry.name
+	end
+	return os.date("%d.%m.%Y %H:%M:%S", entry.created_at)
+end
+
+local history_sorts = {
+	{ label = "Newest first",     value = "newest" },
+	{ label = "Oldest first",     value = "oldest" },
+	{ label = "Highest coverage", value = "highest" },
+	{ label = "Lowest coverage",  value = "lowest" },
+	{ label = "Name",             value = "name" },
+}
+local history_filters = {
+	{ label = "All",             value = "all" },
+	{ label = "Project",         value = "project" },
+	{ label = "Package",         value = "package" },
+	{ label = "Named snapshots", value = "named" },
+}
+
+local function history_compare(a, b, mode)
+	if mode == "highest" or mode == "lowest" then
+		if a.stats.percent ~= b.stats.percent then
+			if mode == "highest" then
+				return a.stats.percent > b.stats.percent
+			end
+			return a.stats.percent < b.stats.percent
+		end
+	elseif mode == "name" and snapshot_name(a) ~= snapshot_name(b) then
+		return snapshot_name(a) < snapshot_name(b)
+	end
+	if a.saved_at ~= b.saved_at then
+		if mode == "oldest" then return a.saved_at < b.saved_at end
+		return a.saved_at > b.saved_at
+	end
+	if mode == "oldest" then return a.id < b.id end
+	return a.id > b.id
+end
+
+local function history_components(context, session)
+	local entries = context.data or {}
+	local chronological = vim.list_extend({}, entries)
+	table.sort(chronological, function(a, b)
+		return history_compare(a, b, "oldest")
+	end)
+	local previous, deltas = {}, {}
+	local latest, best
+	for _, entry in ipairs(chronological) do
+		-- Never compare deltas across modules, scopes or package directories.
+		local key = table.concat({ entry.root, entry.module or "",
+			entry.scope or "project", entry.scope == "package" and entry.cwd or "" }, "\0")
+		local older = previous[key]
+		if older and older.stats.statements > 0 and entry.stats.statements > 0 then
+			deltas[entry.id] = entry.stats.percent - older.stats.percent
+		end
+		previous[key] = entry
+		if entry.scope == "project" then
+			latest = entry
+			if entry.stats.statements > 0 and (not best or entry.stats.percent > best.stats.percent) then
+				best = entry
+			end
+		end
+	end
+	local active = coverage.get_result(context.root)
+	return {
+		{ type = "heading", text = "COVERAGE HISTORY" },
+		{ type = "text",    text = "  Project: " .. (context.root and vim.fs.basename(context.root) or "N/A"), color = "muted" },
+		{
+			type = "cards",
+			columns = 3,
+			items = {
+				{ label = "Snapshots",      value = #entries,                                         color = "cyan" },
+				{ label = "Latest project", value = latest and format_percent(latest.stats) or "N/A", color = latest and coverage_color(latest.stats) or "muted" },
+				{ label = "Best project",   value = best and format_percent(best.stats) or "N/A",     color = best and coverage_color(best.stats) or "muted" },
+			}
+		},
+		{ type = "space" },
+		{
+			type = "table",
+			id = "snapshots",
+			source = "data",
+			sortable = true,
+			filterable = true,
+			reset_selection = true,
+			sort = "newest",
+			default_filter = "all",
+			sort_modes = history_sorts,
+			filter_modes = history_filters,
+			compare = history_compare,
+			filter = function(entry, mode)
+				if mode == "all" then return true end
+				if mode == "named" then return entry.name ~= nil and entry.name ~= "" end
+				return entry.scope == mode
+			end,
+			columns = {
+				{
+					key = "name",
+					label = "SNAPSHOT",
+					flex = 1,
+					value = function(entry)
+						return (active and active.history_id == entry.id and "● " or "  ") .. snapshot_name(entry)
+					end,
+					color = function(_, entry) return active and active.history_id == entry.id and "green" or "text" end
+				},
+				{ key = "scope",            label = "SCOPE",   width = 10 },
+				{ key = "stats.statements", label = "STMTS",   width = 10, align = "right" },
+				{ key = "stats.covered",    label = "COVERED", width = 10, align = "right", color = "green" },
+				{
+					key = "stats.percent",
+					label = "COVERAGE",
+					width = 12,
+					align = "right",
+					value = function(entry) return format_percent(entry.stats) end,
+					color = function(_, entry) return coverage_color(entry.stats) end
+				},
+				{
+					key = "delta",
+					label = "DELTA",
+					width = 12,
+					align = "right",
+					value = function(entry) return deltas[entry.id] and string.format("%+.2f pp", deltas[entry.id]) or
+						"N/A" end,
+					color = function(_, entry)
+						local delta = deltas[entry.id]
+						if not delta or math.abs(delta) < 0.000001 then return "muted" end
+						return delta > 0 and "green" or "red"
+					end
+				},
+			},
+			on_select = function(entry)
+				if not entry then return end
+				local report = coverage.load_history_report(entry)
+				if not report then return end
+				session.report = report
+				-- load(false) resets hierarchy; the window and other tabs stay alive.
+				context.application:load(context.application.tabs.report, false)
+				context.application:switch("report")
+			end,
+		},
+	}
+end
+
+local function history_tab(root, session)
+	return {
+		id = "history",
+		label = "History",
+		data = provider.history(root),
+		footer =
+		"Tab Switch | Enter Open | a Activate | n Rename | d Delete | D Clear | s Sort | f Filter | r Refresh | q Close",
+		components = function(context) return history_components(context, session) end,
+		actions = {
+			a = { target = "selected", refresh = true, handler = coverage.activate_history_entry },
+			n = {
+				target = "selected",
+				async = true,
+				refresh = true,
+				handler = function(entry, context, done)
+					vim.ui.input({ prompt = "Snapshot name: ", default = entry.name or "" }, function(name)
+						if name == nil or not context.application:valid() then
+							done(false); return
+						end
+						local ok, err = history.rename(entry, name)
+						done(ok, err)
+					end)
+				end
+			},
+			d = {
+				target = "selected",
+				confirm = "Delete selected snapshot?",
+				refresh = true,
+				handler = function(entry) return coverage.delete_history_entry(entry) end
+			},
+			D = {
+				confirm = "Delete all coverage snapshots?",
+				refresh = true,
+				handler = function()
+					if root then coverage.clear_history(root) end; return true
+				end
+			},
+		},
+	}
+end
+
+local comparison_sorts = {
+	{ label = "Name",                 value = "name" },
+	{ label = "Largest improvement",  value = "improved" },
+	{ label = "Largest regression",   value = "regressed" },
+	{ label = "Largest change",       value = "absolute" },
+	{ label = "Candidate descending", value = "highest" },
+	{ label = "Candidate ascending",  value = "lowest" },
+}
+local comparison_filters = {
+	{ label = "All",         value = "all" },
+	{ label = "Changed",     value = "changed" },
+	{ label = "Improved",    value = "improved" },
+	{ label = "Regressed",   value = "regressed" },
+	{ label = "Added",       value = "added" },
+	{ label = "Removed",     value = "removed" },
+	{ label = "Unchanged",   value = "unchanged" },
+	{ label = "Unavailable", value = "unavailable" },
+}
+local metrics = { "percent", "statements", "covered", "uncovered" }
+
+local function metric_value(stats, metric)
+	if not stats or (metric == "percent" and stats.statements == 0) then return nil end
+	return stats[metric]
+end
+
+local function metric_delta(node, metric)
+	local old, new = metric_value(node.stats.old, metric), metric_value(node.stats.new, metric)
+	if old == nil or new == nil then return nil end
+	return new - old
+end
+
+local function metric_change(node, metric)
+	local delta = metric_delta(node, metric)
+	if delta == nil then return nil end
+	return metric == "uncovered" and -delta or delta
+end
+
+local function delta_color(delta, metric)
+	if delta == nil or math.abs(delta) < 0.000001 then return "muted" end
+	if metric == "statements" then return "text" end
+	local improvement = metric == "uncovered" and -delta or delta
+	return improvement > 0 and "green" or "red"
+end
+
+local function format_metric(value, metric, delta)
+	if value == nil then return "N/A" end
+	if math.abs(value) < 0.000001 then value = 0 end
+	if metric == "percent" then
+		return string.format(delta and "%+.2f pp" or "%.2f%%", value)
+	end
+	return string.format(delta and "%+d" or "%d", value)
+end
+
+local function comparison_filter(node, mode, metric)
+	if mode == "all" then return true end
+	if mode == "added" or mode == "removed" or mode == "unchanged" then return node.status == mode end
+	if mode == "changed" then return node.status ~= "unchanged" and node.status ~= "unavailable" end
+	if mode == "unavailable" then return node.status == mode or node.children_unavailable end
+	if node.ambiguous or metric == "statements" then return false end
+	local delta = metric_change(node, metric)
+	if delta == nil then return false end
+	return (mode == "improved" and delta > 0.000001) or (mode == "regressed" and delta < -0.000001)
+end
+
+local function comparison_compare(a, b, mode, metric)
+	local function score(node)
+		local delta = metric_change(node, metric)
+		local value = metric_value(node.stats.new, metric)
+		if mode == "improved" then return delta or -math.huge end
+		if mode == "regressed" then return delta and -delta or -math.huge end
+		if mode == "absolute" then return delta and math.abs(delta) or -math.huge end
+		if mode == "highest" then return value or -math.huge end
+		if mode == "lowest" then return value and -value or -math.huge end
+	end
+	local x, y = score(a), score(b)
+	if x ~= nil and x ~= y then return x > y end
+	if a.name ~= b.name then return a.name < b.name end
+	return a.key < b.key
+end
+
+local function comparison_source(node, context, session)
+	if not node or not node.new or node.ambiguous then
+		notify("Candidate source unavailable or ambiguous")
 		return
 	end
+	local item = node.new
+	if item.kind ~= "file" and item.kind ~= "function" and item.kind ~= "method" then return end
+	local entry = session.comparison and session.comparison.candidate
+	local profile_path = item.profile_path
+	if not profile_path and context.current and context.current.new then
+		profile_path = context.current.new.profile_path
+	end
+	-- Function positions must be checked against the candidate snapshot, never the active report.
+	if item.kind ~= "file" and (not profile_path or not entry or not history.is_fresh(entry, profile_path)) then
+		notify("Coverage positions are outdated")
+		return
+	end
+	if item.stale or item.error then
+		notify("Source unavailable or outdated"); return
+	end
+	open_source(item, {
+		application = context.application,
+		source_win = context.source_win,
+		data = entry,
+		current = { profile_path = profile_path },
+	})
+end
 
+local function comparison_components(context, session)
+	local result, node = session.comparison, context.current
+	if not result or not node then
+		return { { type = "text", text = "  No comparison. Press c to select two snapshots.", color = "muted", selectable = true } }
+	end
+	local metric = session.metric
+	local components = {
+		{ type = "heading", text = "COVERAGE COMPARISON" },
+		{ type = "text",    text = "  Baseline: " .. snapshot_name(result.baseline),       color = "muted" },
+		{ type = "text",    text = "  Candidate: " .. snapshot_name(result.candidate),     color = "muted" },
+		{ type = "text",    text = "  " .. context.breadcrumb .. "    Metric: " .. metric, color = "muted" },
+		{
+			type = "cards",
+			columns = 3,
+			items = {
+				{ label = "Baseline",  value = format_metric(metric_value(node.stats.old, metric), metric), color = "cyan" },
+				{ label = "Candidate", value = format_metric(metric_value(node.stats.new, metric), metric), color = "cyan" },
+				{ label = "Delta",     value = format_metric(metric_delta(node, metric), metric, true),     color = delta_color(metric_delta(node, metric), metric) },
+			}
+		},
+	}
+	if node.children_unavailable or node.ambiguous then
+		components[#components + 1] = { type = "text", text =
+		"  Function comparison unavailable: stale source or ambiguous identity.", color = "yellow" }
+	end
+	components[#components + 1] = {
+		type = "table",
+		id = "comparison",
+		source = "children",
+		hierarchical = true,
+		sortable = true,
+		filterable = true,
+		reset_selection = true,
+		sort_modes = comparison_sorts,
+		filter_modes = comparison_filters,
+		sort = config.comparison.default_sort,
+		default_filter = config.comparison.default_filter,
+		compare = function(a, b, mode) return comparison_compare(a, b, mode, metric) end,
+		filter = function(item, mode) return comparison_filter(item, mode, metric) end,
+		columns = {
+			{
+				key = "name",
+				label = "NAME",
+				flex = 1,
+				value = function(item) return item.name .. (item.ambiguous and " [ambiguous]" or "") end
+			},
+			{ key = "status", label = "STATUS", width = 13 },
+			{
+				key = "old",
+				label = "BASELINE",
+				width = 14,
+				align = "right",
+				value = function(item) return format_metric(metric_value(item.stats.old, metric), metric) end
+			},
+			{
+				key = "new",
+				label = "CANDIDATE",
+				width = 14,
+				align = "right",
+				value = function(item) return format_metric(metric_value(item.stats.new, metric), metric) end
+			},
+			{
+				key = "delta",
+				label = "DELTA",
+				width = 14,
+				align = "right",
+				value = function(item) return format_metric(metric_delta(item, metric), metric, true) end,
+				color = function(_, item) return delta_color(metric_delta(item, metric), metric) end
+			},
+		},
+		on_select = function(item) comparison_source(item, context, session) end,
+	}
+	return components
+end
+
+local function comparison_tab(root, session)
+	local function replace(context, result)
+		if not context.application:valid() then return end
+		session.comparison = result
+		context.application:load(context.application.tabs.comparison, false)
+	end
+	return {
+		id = "comparison",
+		label = "Comparison",
+		data = {
+			load = function() return session.comparison and session.comparison.tree end,
+			children = "children",
+			identity = "key",
+			can_enter = function(node) return #node.children > 0 and not node.ambiguous end,
+		},
+		footer =
+		"Tab Switch | Enter Open | BS Back | c Select | x Swap | m Metric | s Sort | f Filter | o Source | r Refresh | q Close",
+		components = function(context) return comparison_components(context, session) end,
+		actions = {
+			c = {
+				handler = function(context)
+					-- select_comparison has no cancellation callback; keep this action synchronous.
+					coverage.select_comparison(function(result) replace(context, result) end, root)
+				end
+			},
+			x = {
+				handler = function(context)
+					if not session.comparison then return false end
+					local result, err = comparison.swap(session.comparison)
+					if not result then return false, err end
+					replace(context, result)
+					return true
+				end
+			},
+			m = {
+				handler = function(context)
+					vim.ui.select(metrics, { prompt = "Comparison metric" }, function(metric)
+						if metric and context.application:valid() then
+							session.metric = metric
+							-- Statement counts have no improvement/regression direction.
+							local state = context.application.screen.components_state["comparison:comparison"]
+							if metric == "statements" and state and (state.filter == "improved" or state.filter == "regressed") then state.filter =
+								"all" end
+							context.application:render()
+						end
+					end)
+				end
+			},
+			o = { handler = function(context) comparison_source(context.selected or context.current, context, session) end },
+			r = {
+				handler = function(context)
+					if not session.comparison then return false end
+					local result, err = comparison.build(session.comparison.baseline, session.comparison.candidate)
+					if not result then return false, err end
+					replace(context, result)
+					return true
+				end
+			},
+		},
+	}
+end
+
+local descriptions = {
+	runner = {
+		description =
+		"Go test execution and coverage collection.",
+
+		covermode =
+		"Coverage instrumentation mode: set, count or atomic.",
+
+		timeout =
+		"Maximum test execution duration, for example 10m or 30s.",
+
+		race =
+		"Enable race detection. Requires atomic coverage mode.",
+
+		autosave =
+		"Save modified buffers before running coverage.",
+
+		coverpkg =
+		"Include project packages in coverage instrumentation.",
+
+		build_tags =
+		"Additional Go build tags used during test execution.",
+
+		extra_args =
+		"Additional arguments passed to the Go test command.",
+	},
+
+	highlight = {
+		description =
+		"Source code coverage visualization.",
+
+		enabled =
+		"Enable coverage highlighting in the editor.",
+
+		mode =
+		"Display coverage using signs, backgrounds or both.",
+
+		show_covered =
+		"Highlight statements covered by tests.",
+
+		show_uncovered =
+		"Highlight statements not covered by tests.",
+
+		show_partial =
+		"Display partially covered source lines.",
+
+		priority =
+		"Priority of coverage highlight decorations.",
+	},
+
+	statistics = {
+		description =
+		"Coverage statistics, thresholds and presentation.",
+
+		high_threshold =
+		"Minimum percentage considered high coverage.",
+
+		medium_threshold =
+		"Minimum percentage considered medium coverage.",
+
+		precision =
+		"Number of decimal places in coverage percentages.",
+
+		default_sort =
+		"Initial sorting criterion for coverage statistics.",
+
+		default_filter =
+		"Initial filter applied to coverage statistics.",
+
+		show_progress_bar =
+		"Display visual coverage progress bars.",
+	},
+
+	history = {
+		description =
+		"Automatic coverage snapshot management.",
+
+		auto_save =
+		"Automatically save coverage results to history.",
+
+		auto_restore =
+		"Automatically restore previously collected coverage.",
+	},
+
+	comparison = {
+		description =
+		"Default coverage snapshot comparison settings.",
+
+		default_sort =
+		"Initial sorting criterion for comparison results.",
+
+		default_filter =
+		"Initial filter applied to comparison results.",
+
+		default_metric =
+		"Default metric used when comparing coverage snapshots.",
+	},
+}
+
+
+local function settings_tab()
+	local settings = require("core.ui.settings.adapter").nested({
+		title = "COVERAGE SETTINGS",
+		config = config,
+		categories = config.schema,
+		descriptions = descriptions,
+		integer_numbers = true,
+	})
+	return {
+		id = "settings",
+		label = "Settings",
+		footer =
+		"Tab Switch | ]/[ Category | ,1-,5 Category | Enter Edit | r Reset field | R Reset category | X Reset all | q Close",
+		components = {
+			vim.tbl_extend("force", settings, {
+				type = "settings",
+				id = "settings",
+				-- Keep outer Tab/1-4 navigation available on every settings row.
+				keys = { next = "]", previous = "[", prefix = "," },
+			}),
+		},
+	}
+end
+
+local function open_application(report, options)
+	options = options or {}
+	local root = options.root or (report and report.root) or coverage.get_root()
+	if not root and options.active ~= "settings" then
+		notify("Go module not found"); return
+	end
+	local session = { report = report, comparison = options.comparison, metric = config.comparison.default_metric }
+	local report_definition = report_tab(root, report)
+	-- The existing Report renderer and actions are preserved; only its data source is replaceable.
+	report_definition.data = provider.report(root)
+	report_definition.data.load = function() return session.report or coverage.get_statistics(root) end
 	return ui.application({
 		title = "Go Coverage",
 		filetype = "go-coverage",
-
 		width = 0.95,
 		height = 0.90,
-
-		context = {
-			root = root,
-			source_win = vim.api.nvim_get_current_win(),
-		},
-
-		tabs = {
-			report_tab(root, report),
-		},
+		active = options.active or "report",
+		context = { root = root, source_win = vim.api.nvim_get_current_win() },
+		tabs = { report_definition, history_tab(root, session), comparison_tab(root, session), settings_tab() },
 	})
+end
+
+function M.open(report)
+	return open_application(report)
+end
+
+function M.open_history(root)
+	return open_application(nil, { root = root, active = "history" })
+end
+
+function M.open_comparison(result)
+	if not result then
+		notify("No coverage comparison"); return
+	end
+	return open_application(nil, { root = result.root, active = "comparison", comparison = result })
+end
+
+function M.open_settings()
+	return open_application(nil, { active = "settings" })
 end
 
 return M

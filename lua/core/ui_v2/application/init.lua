@@ -45,8 +45,11 @@ function Application:context(tab, selected)
 	context.tab = tab.definition.id
 
 	context.data = provider and provider.data
-	context.current = hierarchy and hierarchy.current
-		or context.data
+	if hierarchy then
+		context.current = hierarchy.current
+	else
+		context.current = context.data
+	end
 
 	context.children = hierarchy
 		and hierarchy:children()
@@ -645,6 +648,32 @@ function M.open(options)
 	end
 
 	return application:open()
+end
+
+function Application:replace_data(id, data)
+	local tab = self.tabs[id]
+
+	if not tab or not tab.provider then
+		return false
+	end
+
+	tab.provider:cancel()
+
+	tab.provider.data = data
+	tab.provider.loaded = true
+	tab.provider.error = nil
+
+	if tab.hierarchy then
+		tab.hierarchy:reset(data)
+	end
+
+	self:render()
+
+	if self:valid() and self:active() == tab then
+		self.screen:select_first()
+	end
+
+	return true
 end
 
 return M
