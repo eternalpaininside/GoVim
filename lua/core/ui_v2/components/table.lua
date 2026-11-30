@@ -217,33 +217,85 @@ local function compare_values(a, b)
 	return a < b and -1 or 1
 end
 
+local function mode_label(modes, value)
+	for _, mode in ipairs(modes or {}) do
+		if mode.value == value then
+			return mode.label or mode.name or value
+		end
+	end
+
+	return tostring(value or "")
+end
+
+local function choose_mode(modes, current, prompt, callback)
+	vim.ui.select(modes, {
+		prompt = prompt,
+
+		format_item = function(mode)
+			local label = mode.label or mode.name
+
+			if mode.value == current then
+				label = label .. " (active)"
+			end
+
+			return label
+		end,
+	}, function(mode)
+		if mode then
+			callback(mode.value)
+		end
+	end)
+end
+
 local function prepare_rows(
 	component,
 	columns,
 	rows,
-	state
+	state,
+	screen
 )
 	local result = {}
 
 	for index, row in ipairs(rows) do
-		if matches(row, columns, state.filter) then
+		local accepted
+
+		if component.filter then
+			accepted = component.filter(
+				row,
+				state.filter,
+				screen
+			)
+		else
+			accepted = matches(
+				row,
+				columns,
+				state.filter
+			)
+		end
+
+		if accepted then
 			result[#result + 1] = {
 				data = row,
 				index = index,
-
-				id = get_row_id(
-					component,
-					row,
-					index
-				),
+				id = get_row_id(component, row, index),
 			}
 		end
 	end
 
-	local column = find_column(
-		columns,
-		state.sort
-	)
+	if component.compare then
+		table.sort(result, function(a, b)
+			return component.compare(
+				a.data,
+				b.data,
+				state.sort,
+				screen
+			)
+		end)
+
+		return result
+	end
+
+	local column = find_column(columns, state.sort)
 
 	if column then
 		table.sort(result, function(a, b)
@@ -335,41 +387,73 @@ local function edit_filter(state, screen)
 	end)
 end
 
-local function create_actions(
-	component,
-	columns,
-	state
-)
+local function create_actions(component, columns, state)
 	local actions = {}
+
+	local function refresh(screen)
+		if not screen:valid() then
+			return
+		end
+
+		screen:render()
+
+		if component.reset_selection then
+			screen:select_first()
+		end
+	end
 
 	if component.sortable then
 		actions.s = function(_, screen)
-			choose_sort(
-				component,
-				columns,
-				state,
-				screen
-			)
+			if component.sort_modes then
+				choose_mode(
+					component.sort_modes,
+					state.sort,
+					"Sort by",
+					function(value)
+						state.sort = value
+						refresh(screen)
+					end
+				)
+			else
+				choose_sort(
+					component,
+					columns,
+					state,
+					screen
+				)
+			end
 		end
 
-		actions.d = function(_, screen)
-			if state.sort then
-				state.descending =
-					not state.descending
-
-				screen:render()
+		if not component.sort_modes then
+			actions.d = function(_, screen)
+				if state.sort then
+					state.descending = not state.descending
+					refresh(screen)
+				end
 			end
 		end
 	end
 
 	if component.filterable then
 		actions.f = function(_, screen)
-			edit_filter(state, screen)
+			if component.filter_modes then
+				choose_mode(
+					component.filter_modes,
+					state.filter,
+					"Filter by",
+					function(value)
+						state.filter = value
+						refresh(screen)
+					end
+				)
+			else
+				edit_filter(state, screen)
+			end
 		end
 
 		actions.F = function(_, screen)
-			state.filter = ""
-			screen:render()
+			state.filter = component.default_filter or ""
+			refresh(screen)
 		end
 	end
 
@@ -389,52 +473,58 @@ local function render_status(
 	state
 )
 	local segments = {
+		{ text = "  Rows: ", color = "muted" },
 		{
-			text = "  Rows: ",
-			color = "muted",
-		},
-		{
-			text = tostring(#rows)
-				.. " / "
-				.. tostring(total),
-
+			text = tostring(#rows) .. " / " .. tostring(total),
 			color = "cyan",
 		},
 	}
 
-	local column = find_column(
-		columns,
-		state.sort
-	)
+	local column = find_column(columns, state.sort)
 
-	if component.sortable and column then
-		segments[#segments + 1] = {
-			text = "    Sort: ",
-			color = "muted",
-		}
+	if component.sortable and state.sort then
+		local label
 
-		segments[#segments + 1] = {
-			text = (column.label or column.key)
-				.. (state.descending and " ↓" or " ↑"),
+		if component.sort_modes then
+			label = mode_label(
+				component.sort_modes,
+				state.sort
+			)
+		elseif column then
+			label = (column.label or column.key)
+				.. (state.descending and " ↓" or " ↑")
+		end
 
-			color = "blue",
-		}
+		if label then
+			segments[#segments + 1] = {
+				text = "    Sort: ",
+				color = "muted",
+			}
+
+			segments[#segments + 1] = {
+				text = label,
+				color = "blue",
+			}
+		end
 	end
 
 	if component.filterable then
+		local label = component.filter_modes
+			and mode_label(component.filter_modes, state.filter)
+			or state.filter
+
+		if label == "" then
+			label = "All"
+		end
+
 		segments[#segments + 1] = {
 			text = "    Filter: ",
 			color = "muted",
 		}
 
 		segments[#segments + 1] = {
-			text = state.filter == ""
-				and "All"
-				or state.filter,
-
-			color = state.filter == ""
-				and "muted"
-				or "yellow",
+			text = label,
+			color = label == "All" and "muted" or "yellow",
 		}
 	end
 
@@ -521,120 +611,139 @@ local function render_row(
 end
 
 function M.render(doc, component, screen)
-	assert(
-		type(component.id) == "string",
-		"Table component requires a string id"
-	)
+    assert(
+        type(component.id) == "string",
+        "Table component requires a string id"
+    )
 
-	local columns = resolve(
-		component.columns,
-		screen
-	)
+    local definitions = resolve(
+        component.columns,
+        screen
+    )
 
-	local source = resolve(
-		component.rows,
-		screen
-	) or {}
+    local columns = {}
 
-	assert(
-		type(columns) == "table" and #columns > 0,
-		"Table requires columns"
-	)
+    for _, definition in ipairs(definitions or {}) do
+        if resolve(definition.visible, screen) ~= false then
+            local column = vim.tbl_extend(
+                "force",
+                {},
+                definition
+            )
 
-	local state = screen:component_state(
-		component.id,
-		{
-			sort = component.sort,
-			descending = component.descending == true,
-			filter = "",
-		}
-	)
+            column.label = resolve(
+                definition.label,
+                screen
+            )
 
-	local rows = prepare_rows(
-		component,
-		columns,
-		source,
-		state
-	)
+            columns[#columns + 1] = column
+        end
+    end
 
-	local widths, gap = calculate_widths(
-		columns,
-		math.max(1, doc.width - 4)
-	)
+    assert(#columns > 0, "Table requires columns")
 
-	local interactive = vim.tbl_extend(
-		"force",
-		{},
-		component,
-		{
-			actions = create_actions(
-				component,
-				columns,
-				state
-			),
-		}
-	)
+    local source = resolve(
+        component.rows,
+        screen
+    ) or {}
 
-	if component.title then
-		doc:heading(component.title)
-	end
+    local state = screen:component_state(
+        component.id,
+        {
+            sort = component.sort,
+            descending = component.descending == true,
+            filter = component.default_filter or "",
+        }
+    )
 
-	render_status(
-		doc,
-		component,
-		columns,
-		rows,
-		#source,
-		state
-	)
+    local rows = prepare_rows(
+        component,
+        columns,
+        source,
+        state,
+        screen
+    )
 
-	doc:space()
+    local widths, gap = calculate_widths(
+        columns,
+        math.max(1, doc.width - 4)
+    )
 
-	render_header(
-		doc,
-		columns,
-		widths,
-		gap,
-		state
-	)
+    local interactive = vim.tbl_extend(
+        "force",
+        {},
+        component,
+        {
+            actions = create_actions(
+                component,
+                columns,
+                state
+            ),
+        }
+    )
 
-	doc:separator()
+    if component.title then
+        doc:heading(component.title)
+    end
 
-	if #rows == 0 then
-		local empty = vim.tbl_extend(
-			"force",
-			{},
-			interactive
-		)
+    if component.show_status ~= false then
+        render_status(
+            doc,
+            component,
+            columns,
+            rows,
+            #source,
+            state
+        )
 
-		empty.on_select = nil
+        doc:space()
+    end
 
-		doc:add(
-			"  " .. (
-				component.empty_text
-				or "No matching rows"
-			),
-			{
-				color = "muted",
-				id = component.id .. ":empty",
-				component = empty,
-				selectable = true,
-			}
-		)
+    render_header(
+        doc,
+        columns,
+        widths,
+        gap,
+        state
+    )
 
-		return
-	end
+    doc:separator()
 
-	for _, item in ipairs(rows) do
-		render_row(
-			doc,
-			interactive,
-			columns,
-			widths,
-			gap,
-			item
-		)
-	end
+    if #rows == 0 then
+        local empty = vim.tbl_extend(
+            "force",
+            {},
+            interactive
+        )
+
+        empty.on_select = nil
+
+        doc:add(
+            "  " .. (
+                component.empty_text
+                or "No matching rows"
+            ),
+            {
+                color = "muted",
+                id = component.id .. ":empty",
+                component = empty,
+                selectable = true,
+            }
+        )
+
+        return
+    end
+
+    for _, item in ipairs(rows) do
+        render_row(
+            doc,
+            interactive,
+            columns,
+            widths,
+            gap,
+            item
+        )
+    end
 end
 
 return M

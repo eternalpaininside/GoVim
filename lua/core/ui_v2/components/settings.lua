@@ -174,6 +174,7 @@ function M.render(doc, component, screen)
 		tabs = categories,
 		active = component.active,
 		numbered = component.numbered,
+		keys = component.keys,
 	}, screen)
 end
 

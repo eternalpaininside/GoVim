@@ -1,6 +1,5 @@
-local ui = require("core.ui")
-local functional = require("core.ui.functional")
-local table_component = require("core.ui.components.table")
+local ui = require("core.ui_v2")
+local progress = require("core.ui_v2.components.progress")
 local config = require("coverage.config").statistics
 
 local M = {}
@@ -44,15 +43,15 @@ local function format_percent(stats)
 end
 
 local function get_children(node)
-	if node.kind == "project" then
-		return node.packages
-	elseif node.kind == "package" then
-		return node.files
-	elseif node.kind == "file" then
-		return node.functions
-	end
+	local keys = {
+		project = "packages",
+		package = "files",
+		file = "functions",
+	}
 
-	return {}
+	local key = keys[node.kind]
+
+	return key and node[key] or {}
 end
 
 local function matches_filter(item, filter)
@@ -149,7 +148,8 @@ local function open_source(item, screen)
 			or not require("coverage.history").is_fresh(
 				result,
 				profile_path
-			) then
+			)
+		then
 			vim.notify(
 				"Coverage positions are outdated",
 				vim.log.levels.WARN
@@ -167,23 +167,38 @@ local function open_source(item, screen)
 	vim.cmd("edit " .. vim.fn.fnameescape(file))
 
 	if item.row then
-		vim.api.nvim_win_set_cursor(
-			0,
-			{ item.row, item.col or 0 }
+		local buf = vim.api.nvim_get_current_buf()
+
+		local row = math.max(
+			1,
+			math.min(
+				item.row,
+				vim.api.nvim_buf_line_count(buf)
+			)
 		)
 
+		local line = vim.api.nvim_buf_get_lines(
+			buf,
+			row - 1,
+			row,
+			false
+		)[1] or ""
+
+		local col = math.max(
+			0,
+			math.min(item.col or 0, #line)
+		)
+
+		vim.api.nvim_win_set_cursor(0, { row, col })
 		vim.cmd("normal! zvzz")
 	end
 end
 
-local function select_first(screen)
-	table_component.select_first(
-		{ id = "coverage" },
-		screen
-	)
-end
-
 local function enter(item, screen)
+	if not item then
+		return
+	end
+
 	if item.kind == "function" or item.kind == "method" then
 		open_source(item, screen)
 		return
@@ -193,35 +208,22 @@ local function enter(item, screen)
 
 	state.stack[#state.stack + 1] = {
 		node = state.node,
-		selected = screen:selected_id(),
+		view = screen:save_view(),
 	}
 
 	screen:set("node", item)
-
-	select_first(screen)
+	screen:select_first()
 end
 
 local function back(screen)
-	local state = screen.state
-	local previous = table.remove(state.stack)
+	local previous = table.remove(screen.state.stack)
 
 	if not previous then
 		return
 	end
 
 	screen:set("node", previous.node)
-
-	for row, id in pairs(screen.document.ids) do
-		if id == previous.selected then
-			vim.api.nvim_win_set_cursor(
-				screen.window.win,
-				{ row, 0 }
-			)
-			return
-		end
-	end
-
-	select_first(screen)
+	screen:restore_view(previous.view)
 end
 
 local function refresh(screen)
@@ -241,156 +243,116 @@ local function refresh(screen)
 	)
 end
 
-local function summary_components()
-	return {
+local function summary(state)
+	local node = state.node
+	local stats = node.stats
+
+	local components = {
 		{
 			type = "heading",
 			text = "GO COVERAGE REPORT",
 		},
 		{
 			type = "text",
-			text = function(state)
-				return "  " .. breadcrumb(state)
-			end,
-		},
-		{
-			type = "space",
-		},
-		{
-			type = "text",
-			text = function(state)
-				return "  Coverage: "
-					.. format_percent(state.node.stats)
-			end,
-			color = function(state)
-				return coverage_color(state.node.stats)
-			end,
-		},
-		{
-			type = "text",
-			text = function(state)
-				local s = state.node.stats
-
-				return string.format(
-					"  Statements: %d    Covered: %d    Uncovered: %d",
-					s.statements,
-					s.covered,
-					s.uncovered
-				)
-			end,
-		},
-		{
-			type = "text",
-			visible = function()
-				return config.show_progress_bar
-			end,
-			text = function(state, screen)
-				return "  " .. functional.bar(
-					state.node.stats.percent,
-					100,
-					math.max(
-						1,
-						math.min(50, screen.window:size().width - 6)
-					),
-					"━",
-					"─"
-				)
-			end,
-			color = function(state)
-				return coverage_color(state.node.stats)
-			end,
-		},
-		{
-			type = "space",
-		},
-		{
-			type = "text",
-			visible = function(state)
-				return state.node.kind == "project"
-			end,
-			text = function(state)
-				local c = state.report.counts
-
-				return string.format(
-					"  Packages: %d    Files: %d    Functions: %d    Methods: %d",
-					c.packages,
-					c.files,
-					c.functions,
-					c.methods
-				)
-			end,
-		},
-		{
-			type = "text",
+			text = "  " .. breadcrumb(state),
 			color = "muted",
-			visible = function(state)
-				return state.node.kind == "project"
-			end,
-			text = function(state)
-				return "  Scope: "
-					.. (state.report.scope or "project")
-			end,
 		},
+		{ type = "space" },
 		{
-			type = "text",
-			color = "yellow",
-			visible = function(state)
-				local c = state.report.counts
-
-				return state.node.kind == "project"
-					and (
-						c.stale_files > 0
-						or c.unavailable_files > 0
-					)
-			end,
-			text = function(state)
-				local c = state.report.counts
-
-				return string.format(
-					"  Stale files: %d    Unavailable: %d",
-					c.stale_files,
-					c.unavailable_files
-				)
-			end,
+			type = "cards",
+			columns = 4,
+			items = {
+				{
+					label = "Coverage",
+					value = format_percent(stats),
+					color = coverage_color(stats),
+				},
+				{
+					label = "Statements",
+					value = stats.statements,
+					color = "cyan",
+				},
+				{
+					label = "Covered",
+					value = stats.covered,
+					color = "green",
+				},
+				{
+					label = "Uncovered",
+					value = stats.uncovered,
+					color = "red",
+				},
+			},
 		},
-		{
-			type = "text",
-			color = "yellow",
-			visible = function(state)
-				return not not state.node.stale
-			end,
-			text = "  Source modified. Run coverage again.",
-		},
-		{
-			type = "text",
-			color = "red",
-			visible = function(state)
-				return not not state.node.error
-			end,
-			text = function(state)
-				return "  " .. state.node.error
-			end,
-		},
-		{
-			type = "text",
-			color = "yellow",
-			visible = function(state)
-				local s = state.node.unassigned
-
-				return s ~= nil and s.statements > 0
-			end,
-			text = function(state)
-				return "  Unassigned statements: "
-					.. state.node.unassigned.statements
-			end,
-		},
-		{
-			type = "space",
-		},
-		{
-			type = "separator",
-		},
+		{ type = "space" },
 	}
+
+	if config.show_progress_bar and stats.statements > 0 then
+		components[#components + 1] = {
+			type = "progress",
+			label = "Coverage",
+			value = stats.percent,
+			maximum = 100,
+			color = coverage_color(stats),
+			format = function()
+				return format_percent(stats)
+			end,
+		}
+	end
+
+	local function add(text, color)
+		components[#components + 1] = {
+			type = "text",
+			text = "  " .. text,
+			color = color or "text",
+		}
+	end
+
+	if node.kind == "project" then
+		local c = state.report.counts
+
+		add(string.format(
+			"Packages: %d    Files: %d    Functions: %d    Methods: %d",
+			c.packages,
+			c.files,
+			c.functions,
+			c.methods
+		))
+
+		add(
+			"Scope: " .. (state.report.scope or "project"),
+			"muted"
+		)
+
+		if c.stale_files > 0 or c.unavailable_files > 0 then
+			add(string.format(
+				"Stale files: %d    Unavailable: %d",
+				c.stale_files,
+				c.unavailable_files
+			), "yellow")
+		end
+	end
+
+	if node.stale then
+		add("Source modified. Run coverage again.", "yellow")
+	end
+
+	if node.error then
+		add(node.error, "red")
+	end
+
+	if node.unassigned and node.unassigned.statements > 0 then
+		add(
+			"Unassigned statements: "
+			.. node.unassigned.statements,
+			"yellow"
+		)
+	end
+
+	components[#components + 1] = { type = "space" }
+	components[#components + 1] = { type = "separator" }
+
+	return components
 end
 
 local function stat_column(key, label, color)
@@ -452,11 +414,9 @@ local function coverage_table()
 				end,
 
 				color = function(_, row)
-					if row.stale or row.error then
-						return "yellow"
-					end
-
-					return "text"
+					return (row.stale or row.error)
+						and "yellow"
+						or "text"
 				end,
 			},
 
@@ -489,13 +449,13 @@ local function coverage_table()
 				end,
 
 				value = function(row)
-					return functional.bar(
+					local filled, empty = progress.bar(
 						row.stats.percent,
 						100,
-						14,
-						"━",
-						"─"
+						14
 					)
+
+					return filled .. empty
 				end,
 
 				color = function(_, row)
@@ -506,18 +466,12 @@ local function coverage_table()
 
 		sortable = true,
 		filterable = true,
-
-		restrict_navigation = true,
 		reset_selection = true,
-		sort_direction = false,
 
 		sort_modes = sort_modes,
 		filter_modes = filter_modes,
 
-		default_sort = {
-			key = config.default_sort,
-		},
-
+		sort = config.default_sort,
 		default_filter = config.default_filter,
 
 		compare = compare,
@@ -545,32 +499,14 @@ function M.open(report)
 		return
 	end
 
-	local components = summary_components()
-
-	components[#components + 1] = coverage_table()
-
-	components[#components + 1] = {
-		type = "space",
-	}
-
-	components[#components + 1] = {
-		type = "text",
-		color = "muted",
-		text = "  Enter: Open   BS: Back   s: Sort   f: Filter",
-	}
-
-	components[#components + 1] = {
-		type = "text",
-		color = "muted",
-		text = "  o: Source     r: Run     q: Close",
-	}
-
-	local screen = ui.open({
-		title = " Go Coverage ",
+	return ui.open({
+		title = "Go Coverage",
 		filetype = "go-coverage",
 
 		width = 0.95,
 		height = 0.90,
+
+		footer = "Enter Open | BS Back | s Sort | f Filter | o Source | r Run | q Close",
 
 		state = {
 			report = report,
@@ -579,17 +515,23 @@ function M.open(report)
 			source_win = vim.api.nvim_get_current_win(),
 		},
 
-		components = components,
+		components = function(state)
+			local components = summary(state)
+
+			components[#components + 1] = coverage_table()
+
+			return components
+		end,
 
 		actions = {
 			["<BS>"] = back,
 			r = refresh,
 		},
+
+		on_open = function(screen)
+			screen:select_first()
+		end,
 	})
-
-	select_first(screen)
-
-	return screen
 end
 
 return M

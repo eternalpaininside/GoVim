@@ -106,6 +106,35 @@ function Screen:restore_view(saved)
 	navigation.restore(self, saved)
 end
 
+function Screen:switch_tab(id, target)
+	if not self:valid() then
+		return false
+	end
+
+	return require("core.ui_v2.components.tabs")
+		.switch(self, id, target)
+end
+
+function Screen:active_tab(id)
+	return require("core.ui_v2.components.tabs")
+		.active(self, id)
+end
+
+function Screen:render_footer()
+	local footer = self.options.footer
+
+	if type(footer) ~= "function" then
+		return
+	end
+
+	footer = footer(self.state, self)
+
+	vim.api.nvim_win_set_config(self.window.win, {
+		footer = footer or "",
+		footer_pos = "center",
+	})
+end
+
 function Screen:render()
 	if not self:valid() or self.rendering then
 		return
@@ -123,6 +152,8 @@ function Screen:render()
 		local size = self.window:size()
 		local doc = document.new(size.width)
 
+		self.tab_controllers = {}
+
 		renderer.render(
 			doc,
 			self.options.components,
@@ -136,6 +167,8 @@ function Screen:render()
 		self.events:sync(doc)
 
 		navigation.restore(self, saved)
+
+		self:render_footer()
 	end, debug.traceback)
 
 	self.rendering = false
@@ -225,7 +258,9 @@ function M.open(options)
 	local ok, err = xpcall(function()
 		self.window = window.open({
 			title = options.title or "GoVim",
-			footer = options.footer,
+			footer = type(options.footer) ~= "function"
+				and options.footer
+				or nil,
 
 			width = options.width or 0.94,
 			height = options.height or 0.9,
