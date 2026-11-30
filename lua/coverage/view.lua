@@ -1,44 +1,28 @@
+local model = require("coverage.statistics")
+local ui = require("core.ui")
+local functional = require("core.ui.functional")
+local config = require("coverage.config").statistics
+
+local get_children = model.children
+local matches_filter = model.matches_filter
+local compare = model.compare_entries
+
 local M = {}
 
-local config = require("coverage.config").statistics
-local namespace = vim.api.nvim_create_namespace(
-	"go_coverage_view"
-)
-local ui = require("core.ui.functional")
-
-local colors = {
-	title = "#7aa2f7",
-	text = "#c0caf5",
-	muted = "#565f89",
-	green = "#9ece6a",
-	yellow = "#e0af68",
-	red = "#f7768e",
-}
-
 local sort_modes = {
-	{ name = "Name",                 value = "name" },
-	{ name = "Coverage ascending",   value = "coverage_asc" },
-	{ name = "Coverage descending",  value = "coverage_desc" },
-	{ name = "Statements",           value = "statements" },
-	{ name = "Uncovered statements", value = "uncovered" },
+	{ label = "Name",                 value = "name" },
+	{ label = "Coverage ascending",   value = "coverage_asc" },
+	{ label = "Coverage descending",  value = "coverage_desc" },
+	{ label = "Statements",           value = "statements" },
+	{ label = "Uncovered statements", value = "uncovered" },
 }
 
 local filter_modes = {
-	{ name = "All",                 value = "all" },
-	{ name = "Incomplete coverage", value = "incomplete" },
-	{ name = "Fully covered",       value = "covered" },
-	{ name = "Not covered",         value = "uncovered" },
+	{ label = "All",                 value = "all" },
+	{ label = "Incomplete coverage", value = "incomplete" },
+	{ label = "Fully covered",       value = "covered" },
+	{ label = "Not covered",         value = "uncovered" },
 }
-
-local function define_highlights()
-	for name, color in pairs(colors) do
-		vim.api.nvim_set_hl(
-			0,
-			"GoCoverageView_" .. name,
-			{ fg = color }
-		)
-	end
-end
 
 local function coverage_color(stats)
 	if stats.statements == 0 then
@@ -63,706 +47,210 @@ local function format_percent(stats)
 	)
 end
 
-local fit = ui.fit
-
-local function progress_bar(percent, width)
-    return ui.bar(percent, 100, width, "━", "─")
+local function source(item, state)
+    local location, err = model.source_location(item, state.report, state.node)
+    if err then vim.notify(err, vim.log.levels.WARN) end
+    return location
+end
+local function summary_components()
+    local function project(state) return state.node.kind == "project" end
+    return {
+        { type = "heading", text = "GO COVERAGE REPORT" },
+        { type = "breadcrumb" },
+        { type = "space" },
+        { type = "text", text = function(state) return "  Coverage: " .. format_percent(state.node.stats) end,
+            color = function(state) return coverage_color(state.node.stats) end },
+        { type = "text", text = function(state)
+            local stats = state.node.stats
+            return string.format("  Statements: %d    Covered: %d    Uncovered: %d", stats.statements, stats.covered, stats.uncovered)
+        end },
+        { type = "progress", visible = function() return config.show_progress_bar end,
+            value = function(state) return state.node.stats.percent end,
+            filled = "━", empty = "─", color = function(state) return coverage_color(state.node.stats) end },
+        { type = "space" },
+        { type = "text", visible = project, text = function(state)
+            local c = state.report.counts
+            return string.format("  Packages: %d    Files: %d    Functions: %d    Methods: %d", c.packages, c.files, c.functions, c.methods)
+        end },
+        { type = "text", visible = project, color = "muted", text = function(state) return "  Scope: " .. (state.report.scope or "project") end },
+        { type = "text", color = "yellow", visible = function(state)
+            local c = state.report.counts
+            return project(state) and (c.stale_files > 0 or c.unavailable_files > 0)
+        end, text = function(state)
+            local c = state.report.counts
+            return string.format("  Stale files: %d    Unavailable: %d", c.stale_files, c.unavailable_files)
+        end },
+        { type = "text", color = "yellow", text = "  Source modified. Run coverage again.", visible = function(state) return not not state.node.stale end },
+        { type = "text", color = "red", visible = function(state) return not not state.node.error end, text = function(state) return "  " .. state.node.error end },
+        { type = "text", color = "yellow", visible = function(state)
+            local stats = state.node.unassigned
+            return stats ~= nil and stats.statements > 0
+        end, text = function(state) return "  Unassigned statements: " .. state.node.unassigned.statements end },
+        { type = "space" }, { type = "separator" },
+    }
 end
 
-local function get_children(node)
-	if node.kind == "project" then
-		return node.packages
-	elseif node.kind == "package" then
-		return node.files
-	elseif node.kind == "file" then
-		return node.functions
-	end
-
-	return {}
-end
-
-local function matches_filter(item, filter)
-	local stats = item.stats
-
-	if filter == "all" then
-		return true
-	end
-
-	if stats.statements == 0 then
-		return false
-	end
-
-	if filter == "incomplete" then
-		return stats.uncovered > 0
-	elseif filter == "covered" then
-		return stats.uncovered == 0
-	elseif filter == "uncovered" then
-		return stats.covered == 0
-	end
-
-	return true
-end
-
-local function get_entries(node, state)
-	local entries = {}
-
-	for _, item in ipairs(get_children(node)) do
-		if matches_filter(item, state.filter) then
-			table.insert(entries, item)
-		end
-	end
-
-	table.sort(entries, function(a, b)
-		local sa = a.stats
-		local sb = b.stats
-
-		if state.sort == "coverage_asc" then
-			if sa.percent ~= sb.percent then
-				return sa.percent < sb.percent
-			end
-		elseif state.sort == "coverage_desc" then
-			if sa.percent ~= sb.percent then
-				return sa.percent > sb.percent
-			end
-		elseif state.sort == "statements" then
-			if sa.statements ~= sb.statements then
-				return sa.statements > sb.statements
-			end
-		elseif state.sort == "uncovered" then
-			if sa.uncovered ~= sb.uncovered then
-				return sa.uncovered > sb.uncovered
-			end
-		end
-
-		return a.name < b.name
-	end)
-
-	return entries
-end
-
-local function get_breadcrumb(state)
-	local parts = {}
-
-	for _, frame in ipairs(state.stack) do
-		table.insert(parts, frame.node.name)
-	end
-
-	table.insert(parts, state.node.name)
-
-	return table.concat(parts, " / ")
-end
-
-local function get_mode_name(modes, value)
-	for _, mode in ipairs(modes) do
-		if mode.value == value then
-			return mode.name
-		end
-	end
-
-	return value
-end
-
-local function render(state)
-	local buf = state.window.buf
-	local win = state.window.win
-
-	if not vim.api.nvim_buf_is_valid(buf)
-		or not vim.api.nvim_win_is_valid(win) then
-		return
-	end
-
-	local width = vim.api.nvim_win_get_width(win)
-	local compact = width < 100
-		or not config.show_progress_bar
-
-	local bar_width = compact and 0 or 14
-	local name_width = math.max(
-		12,
-		width - 49 - bar_width
-	)
-
-	local lines = {}
-	local highlights = {}
-	local row_map = {}
-
-	local function add(text, color)
-		table.insert(lines, text)
-
-		if color then
-			table.insert(highlights, {
-				row = #lines - 1,
-				start_col = 0,
-				end_col = #text,
-				color = color,
-			})
-		end
-
-		return #lines
-	end
-
-	local function highlight(
-		row, start_col, end_col, color
-	)
-		table.insert(highlights, {
-			row = row - 1,
-			start_col = start_col,
-			end_col = end_col,
-			color = color,
-		})
-	end
-
-	local function separator()
-		add(
-			string.rep("─", math.max(1, width - 4)),
-			"muted"
-		)
-	end
-
-	local node = state.node
-	local stats = node.stats
-
-	add("")
-	add("  GO COVERAGE REPORT", "title")
-	add("  " .. get_breadcrumb(state), "text")
-	add("")
-
-	local coverage = "  Coverage: "
-		.. format_percent(stats)
-
-	local row = add(coverage)
-
-	highlight(
-		row,
-		#"  Coverage: ",
-		#coverage,
-		coverage_color(stats)
-	)
-
-	add(string.format(
-		"  Statements: %d    Covered: %d    Uncovered: %d",
-		stats.statements,
-		stats.covered,
-		stats.uncovered
-	), "text")
-
-	if config.show_progress_bar then
-		add(
-			"  " .. progress_bar(
-				stats.percent,
-				math.min(50, width - 6)
-			),
-			coverage_color(stats)
-		)
-	end
-
-	if node.kind == "project" then
-		local counts = state.report.counts
-
-		add("")
-		add(string.format(
-			"  Packages: %d    Files: %d    Functions: %d    Methods: %d",
-			counts.packages,
-			counts.files,
-			counts.functions,
-			counts.methods
-		), "text")
-
-		add(
-			"  Scope: " .. (state.report.scope or "project"),
-			"muted"
-		)
-
-		if counts.stale_files > 0
-			or counts.unavailable_files > 0 then
-			add(string.format(
-				"  Stale files: %d    Unavailable: %d",
-				counts.stale_files,
-				counts.unavailable_files
-			), "yellow")
-		end
-	end
-
-	if node.stale then
-		add(
-			"  Source modified. Run coverage again.",
-			"yellow"
-		)
-	end
-
-	if node.error then
-		add("  " .. node.error, "red")
-	end
-
-	if node.unassigned
-		and node.unassigned.statements > 0 then
-		add(string.format(
-			"  Unassigned statements: %d",
-			node.unassigned.statements
-		), "yellow")
-	end
-
-	add("")
-	separator()
-
-	add(
-		"  Sort: "
-		.. get_mode_name(sort_modes, state.sort)
-		.. "    Filter: "
-		.. get_mode_name(filter_modes, state.filter),
-		"muted"
-	)
-
-	add("")
-
-	local label = "NAME"
-
-	if node.kind == "project" then
-		label = "PACKAGE"
-	elseif node.kind == "package" then
-		label = "FILE"
-	elseif node.kind == "file" then
-		label = "FUNCTION / METHOD"
-	end
-
-	add(
-		"  "
-		.. fit(label, name_width)
-		.. string.format(
-			"%10s %10s %10s %10s",
-			"STMTS",
-			"COVERED",
-			"UNCOVERED",
-			"COVERAGE"
-		),
-		"title"
-	)
-
-	separator()
-
-	local entries = get_entries(node, state)
-
-	local first_row = #lines + 1
-
-	for _, item in ipairs(entries) do
-		local s = item.stats
-
-		local name = item.name
-
-		if item.stale then
-			name = name .. " [stale]"
-		elseif item.error then
-			name = name .. " [unavailable]"
-		end
-
-		local prefix = "  "
-			.. fit(name, name_width)
-
-		local statements = string.format(
-			"%10d", s.statements
-		)
-
-		local covered = string.format(
-			" %10d", s.covered
-		)
-
-		local uncovered = string.format(
-			" %10d", s.uncovered
-		)
-
-		local percent = string.format(
-			" %10s", format_percent(s)
-		)
-
-		local text = prefix
-			.. statements
-			.. covered
-			.. uncovered
-			.. percent
-
-		if not compact then
-			text = text .. "  "
-				.. progress_bar(
-					s.percent,
-					bar_width
-				)
-		end
-
-		local line = add(text)
-
-		row_map[line] = item
-
-		local offset = #prefix + #statements
-
-		highlight(
-			line,
-			offset,
-			offset + #covered,
-			"green"
-		)
-
-		offset = offset + #covered
-
-		highlight(
-			line,
-			offset,
-			offset + #uncovered,
-			"red"
-		)
-
-		offset = offset + #uncovered
-
-		highlight(
-			line,
-			offset,
-			#text,
-			coverage_color(s)
-		)
-
-		if item.stale or item.error then
-			highlight(
-				line,
-				0,
-				#prefix,
-				"yellow"
-			)
-		end
-	end
-
-	if #entries == 0 then
-		add("  No matching entries", "muted")
-	end
-
-	add("")
-	separator()
-
-	add(
-		"  Enter: Open   BS: Back   s: Sort   f: Filter",
-		"muted"
-	)
-
-	add(
-		"  o: Source     r: Run     q: Close",
-		"muted"
-	)
-
-	add("")
-
-	ui.render_buffer(
-		buf,
-		namespace,
-		lines,
-		highlights,
-		"GoCoverageView_"
-	)
-
-	state.row_map = row_map
-	state.first_row = first_row
-	state.last_row = first_row
-		+ math.max(0, #entries - 1)
-
-	local cursor = math.max(
-		state.first_row,
-		math.min(
-			state.cursor or state.first_row,
-			state.last_row
-		)
-	)
-
-	vim.api.nvim_win_set_cursor(
-		win,
-		{ cursor, 0 }
-	)
-end
-
-local function get_selected(state)
-	local row = vim.api.nvim_win_get_cursor(
-		state.window.win
-	)[1]
-
-	return state.row_map[row]
-end
-
-local function open_source(state, item)
-	if not item then
-		return
-	end
-
-	if item.stale or item.error then
-		vim.notify(
-			"Source unavailable or outdated",
-			vim.log.levels.WARN
-		)
-		return
-	end
-
-	local file = item.file or item.path
-
-	if not file
-		or vim.fn.filereadable(file) ~= 1 then
-		return
-	end
-
-	if item.kind == "function"
-		or item.kind == "method" then
-		local report = state.report
-
-		local result = {
-			root = report.root,
-			module = report.module,
-			hashes = report.hashes,
-		}
-
-		local profile_path = item.profile_path
-
-		if not profile_path
-			and state.node.kind == "file" then
-			profile_path = state.node.profile_path
-		end
-
-		if not profile_path
-			or not require("coverage.history").is_fresh(
-				result,
-				profile_path
-			) then
-			vim.notify(
-				"Coverage positions are outdated",
-				vim.log.levels.WARN
-			)
-
-			return
-		end
-	end
-
-	state.window:close()
-
-	if vim.api.nvim_win_is_valid(state.source_win) then
-		vim.api.nvim_set_current_win(state.source_win)
-	end
-
-	vim.cmd(
-		"edit " .. vim.fn.fnameescape(file)
-	)
-
-	if item.row then
-		vim.api.nvim_win_set_cursor(
-			0,
-			{ item.row, item.col or 0 }
-		)
-
-		vim.cmd("normal! zvzz")
-	end
-end
-
-local function enter(state)
-	local item = get_selected(state)
-
-	if not item then
-		return
-	end
-
-	if item.kind == "function"
-		or item.kind == "method" then
-		open_source(state, item)
-		return
-	end
-
-	table.insert(state.stack, {
-		node = state.node,
-		cursor = vim.api.nvim_win_get_cursor(
-			state.window.win
-		)[1],
-	})
-
-	state.node = item
-	state.cursor = nil
-
-	render(state)
-end
-
-local function back(state)
-	local previous = table.remove(state.stack)
-
-	if not previous then
-		return
-	end
-
-	state.node = previous.node
-	state.cursor = previous.cursor
-
-	render(state)
-end
-
-local function select_mode(state, field, modes)
-	vim.ui.select(modes, {
-		prompt = field == "sort"
-			and "Coverage sort"
-			or "Coverage filter",
-
-		format_item = function(item)
-			return item.name
-				.. (
-					item.value == state[field]
-					and " (active)"
-					or ""
-				)
+local function stat_column(key, label, color)
+	return {
+		key = key,
+		label = label,
+		width = 10,
+		align = "right",
+		color = color,
+
+		value = function(row)
+			return row.stats[key]
 		end,
-	}, function(item)
-		if not item then
-			return
-		end
-
-		state[field] = item.value
-		state.cursor = nil
-
-		render(state)
-	end)
+	}
 end
 
-local function move(state, direction)
-	local win = state.window.win
+local function coverage_table()
+	return {
+		type = "table",
+		id = "coverage",
 
-	local row = vim.api.nvim_win_get_cursor(win)[1]
+		rows = function(state)
+			return get_children(state.node)
+		end,
 
-	row = math.max(
-		state.first_row,
-		math.min(
-			row + direction,
-			state.last_row
-		)
-	)
+		row_id = function(row)
+			return table.concat({
+				row.kind or "",
+				row.file or row.path or "",
+				row.name or "",
+				tostring(row.row or ""),
+				tostring(row.col or ""),
+			}, ":")
+		end,
 
-	vim.api.nvim_win_set_cursor(
-		win, { row, 0 }
-	)
+		columns = {
+			{
+				key = "name",
+				flex = 1,
+
+				label = function(state)
+					local labels = {
+						project = "PACKAGE",
+						package = "FILE",
+						file = "FUNCTION / METHOD",
+					}
+
+					return labels[state.node.kind] or "NAME"
+				end,
+
+				value = function(row)
+					if row.stale then
+						return row.name .. " [stale]"
+					elseif row.error then
+						return row.name .. " [unavailable]"
+					end
+
+					return row.name
+				end,
+
+				color = function(_, row)
+					if row.stale or row.error then
+						return "yellow"
+					end
+
+					return "text"
+				end,
+			},
+
+			stat_column("statements", "STMTS", "text"),
+			stat_column("covered", "COVERED", "green"),
+			stat_column("uncovered", "UNCOVERED", "red"),
+
+			{
+				key = "coverage",
+				label = "COVERAGE",
+				width = 10,
+				align = "right",
+
+				value = function(row)
+					return format_percent(row.stats)
+				end,
+
+				color = function(_, row)
+					return coverage_color(row.stats)
+				end,
+			},
+			{
+				key = "progress",
+				label = "",
+				width = 14,
+
+				visible = function(_, screen)
+					return config.show_progress_bar
+						and screen.window:size().width >= 100
+				end,
+
+				value = function(row)
+					return functional.bar(
+						row.stats.percent,
+						100,
+						14,
+						"━",
+						"─"
+					)
+				end,
+
+				color = function(_, row)
+					return coverage_color(row.stats)
+				end,
+			},
+		},
+
+		sortable = true,
+		filterable = true,
+
+		restrict_navigation = true,
+		reset_selection = true,
+		sort_direction = false,
+
+		sort_modes = sort_modes,
+		filter_modes = filter_modes,
+
+		default_sort = {
+			key = config.default_sort,
+		},
+
+		default_filter = config.default_filter,
+
+		compare = compare,
+		filter = matches_filter,
+
+
+
+	}
 end
 
 function M.open(report)
-	if not report then
-		vim.notify(
-			"No coverage results",
-			vim.log.levels.WARN,
-			{ title = "Go Coverage" }
-		)
-
-		return
-	end
-
-	define_highlights()
-
-	local state = {
-		report = report,
-		node = report,
-		stack = {},
-
-		sort = config.default_sort,
-		filter = config.default_filter,
-
-		row_map = {},
-
-		source_win = vim.api.nvim_get_current_win(),
-	}
-
-	local window = require("snacks").win({
-		title = " Go Coverage ",
-		title_pos = "center",
-
-		position = "float",
-
-		width = 0.95,
-		height = 0.90,
-
-		border = "rounded",
-
-		enter = true,
-		minimal = true,
-
-		wo = {
-			number = false,
-			relativenumber = false,
-			cursorline = true,
-			signcolumn = "no",
-			foldcolumn = "0",
-			wrap = false,
-		},
-
-		bo = {
-			buftype = "nofile",
-			bufhidden = "wipe",
-			swapfile = false,
-			filetype = "go-coverage",
-		},
-	})
-
-	state.window = window
-
-	render(state)
-
-	local function map(key, callback, desc)
-		vim.keymap.set("n", key, callback, {
-			buffer = window.buf,
-			silent = true,
-			nowait = true,
-			desc = desc,
-		})
-	end
-
-	map("<CR>", function()
-		enter(state)
-	end, "Open coverage entry")
-
-	map("<BS>", function()
-		back(state)
-	end, "Previous coverage level")
-
-	map("s", function()
-		select_mode(state, "sort", sort_modes)
-	end, "Sort coverage entries")
-
-	map("f", function()
-		select_mode(state, "filter", filter_modes)
-	end, "Filter coverage entries")
-
-	map("o", function()
-		local item = get_selected(state)
-
-		if state.node.kind == "file"
-			and not item then
-			item = state.node
-		end
-
-		open_source(state, item)
-	end, "Open coverage source")
-
-	map("j", function()
-		move(state, 1)
-	end, "Next coverage entry")
-
-	map("k", function()
-		move(state, -1)
-	end, "Previous coverage entry")
-
-	map("<Down>", function()
-		move(state, 1)
-	end, "Next coverage entry")
-
-	map("<Up>", function()
-		move(state, -1)
-	end, "Previous coverage entry")
-
-	map("r", function()
-		window:close()
-
-		if vim.api.nvim_win_is_valid(state.source_win) then
-			vim.api.nvim_set_current_win(state.source_win)
-		end
-
-		require("coverage").run(
-			report.scope or "project",
-			function()
-				require("coverage").summary()
-			end
-		)
-	end, "Refresh coverage report")
+    if not report then
+        vim.notify("No coverage results", vim.log.levels.WARN, { title = "Go Coverage" })
+        return
+    end
+    local components = summary_components()
+    components[#components + 1] = coverage_table()
+    components[#components + 1] = { type = "space" }
+    components[#components + 1] = { type = "text", color = "muted", text = "  Enter: Open   BS: Back   s: Sort   f: Filter" }
+    components[#components + 1] = { type = "text", color = "muted", text = "  o: Source     r: Run     q: Close" }
+    return ui.explorer({
+        title = " Go Coverage ", filetype = "go-coverage", width = 0.95,
+        root = report, main_table = "coverage", state = { report = report }, components = components,
+        tree = {
+            leaf = function(row) return row.kind == "function" or row.kind == "method" end,
+            open = function(row, state, screen) require("core.ui.source").open(source(row, state), screen) end,
+        },
+        commands = {
+            o = { source = function(row, state, screen)
+                return source(screen:row() or (state.node.kind == "file" and state.node), state)
+            end },
+            r = { close = true, run = function(_, state)
+                require("coverage").run(state.report.scope or "project", function() require("coverage").summary() end)
+            end },
+        },
+    })
 end
 
 return M

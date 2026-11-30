@@ -1,4 +1,6 @@
 local M = {}
+local list = require("core.ui.list")
+local actions = require("core.ui.actions")
 
 local ui = require("go_tools.duplicates.ui")
 local history = require("go_tools.duplicates.storage.history")
@@ -88,390 +90,117 @@ function M.load(state, entry)
 end
 
 function M.select(entries, state)
-	local result = {}
-	local search = state.search:lower()
-
-	for _, entry in ipairs(entries) do
-		local git = entry.git or {}
-
-		local text = table.concat({
-			entry.name or "",
-			entry.id or "",
-			git.branch or "",
-			git.commit or "",
-			os.date(
-				"%d.%m.%Y %H:%M:%S",
-				entry.timestamp
-			),
-		}, " "):lower()
-
-		if search == ""
-			or text:find(search, 1, true) then
-			table.insert(result, entry)
-		end
-	end
-
-	local field = sort_fields[state.sort]
-		or "timestamp"
-
-	table.sort(result, function(a, b)
-		local av = a[field]
-		local bv = b[field]
-
-		if field == "name" then
-			av = (av or ""):lower()
-			bv = (bv or ""):lower()
-		else
-			av = av or 0
-			bv = bv or 0
-		end
-
-		if av == bv then
-			return a.id > b.id
-		end
-
-		if state.descending then
-			return av > bv
-		end
-
-		return av < bv
-	end)
-
-	return result
+    local search = state.search:lower()
+    return list.select(entries, state, {
+        matches = function(entry)
+            local git = entry.git or {}
+            local text = table.concat({ entry.name or "", entry.id or "", git.branch or "", git.commit or "",
+                os.date("%d.%m.%Y %H:%M:%S", entry.timestamp) }, " "):lower()
+            return search == "" or text:find(search, 1, true) ~= nil
+        end,
+        value = function(entry, sort)
+            local field = sort_fields[sort] or "timestamp"
+            if field == "name" then return (entry[field] or ""):lower() end
+            return entry[field] or 0
+        end,
+        tie = function(a, b) return a.id > b.id end,
+    })
 end
-
-function M.toggle(state, entry)
-	state.expanded[entry.id] =
-		not state.expanded[entry.id]
-end
-
-function M.expand_all(state, entries)
-	for _, entry in ipairs(entries) do
-		state.expanded[entry.id] = true
-	end
-end
-
-function M.collapse_all(state)
-	state.expanded = {}
-end
+local expansion = list.expansion(function(entry) return entry.id end)
+M.toggle, M.expand_all, M.collapse_all = expansion.toggle, expansion.expand_all, expansion.collapse_all
 
 local function signed_density(value)
 	return string.format("%+.2f pp", value)
 end
 
-local function overview(document, entries)
-	ui.heading(document, "History overview")
-
-	local latest = entries[1]
-	local oldest = entries[#entries]
-
-	if not latest then
-		ui.empty(document, "No saved snapshots")
-		return
-	end
-
-	local change = latest.density
-		- oldest.density
-
-	ui.big_cards(document, {
-		{
-			"Snapshots",
-			#entries,
-			"blue",
-		},
-		{
-			"Latest density (%)",
-			latest.density,
-			ui.density_color(latest.density),
-		},
-		{
-			"Density change (pp)",
-			change,
-			ui.density_change_color(change),
-		},
-	})
-
-	ui.metric(
-		document,
-		"Latest snapshot",
-		latest.name
-	)
-
-	ui.metric(
-		document,
-		"First snapshot",
-		oldest.name
-	)
-
-	if #entries > 1 then
-		local previous = entries[2]
-
-		local delta = latest.density
-			- previous.density
-
-		ui.metric(
-			document,
-			"Change since previous",
-			signed_density(delta),
-			ui.density_change_color(delta)
-		)
-	end
+local function overview(entries)
+    if not entries[1] then return { { type = "heading", text = "History overview" }, { type = "empty", text = "No saved snapshots" } } end
+    local latest, oldest = entries[1], entries[#entries]
+    local change = latest.density - oldest.density
+    local metrics = { { "Latest snapshot", latest.name }, { "First snapshot", oldest.name } }
+    if entries[2] then
+        local delta = latest.density - entries[2].density
+        metrics[#metrics + 1] = { "Change since previous", signed_density(delta), ui.density_change_color(delta) }
+    end
+    return {
+        { type = "heading", text = "History overview" },
+        { type = "big_cards", items = {
+            { "Snapshots", #entries, "blue" }, { "Latest density (%)", latest.density, ui.density_color(latest.density) },
+            { "Density change (pp)", change, ui.density_change_color(change) },
+        } }, { type = "metrics", items = metrics },
+    }
 end
-
-local function trend(document, entries)
-	ui.heading(document, "Duplication trend")
-
-	if #entries < 2 then
-		ui.empty(
-			document,
-			"At least two snapshots are required"
-		)
-
-		return
-	end
-
-	local points = {}
-
-	for index = #entries, 1, -1 do
-		local entry = entries[index]
-
-		table.insert(points, {
-			value = entry.density,
-			label = os.date(
-				"%d.%m",
-				entry.timestamp
-			),
-		})
-	end
-
-	ui.chart(document, points, 8)
-
-	ui.add(document, "")
-
-	ui.metric(
-		document,
-		"Line duplication density",
-		#points .. " snapshots",
-		"muted"
-	)
+local function trend(entries)
+    if #entries < 2 then return { { type = "heading", text = "Duplication trend" }, { type = "empty", text = "At least two snapshots are required" } } end
+    local points = {}
+    for index = #entries, 1, -1 do points[#points + 1] = { value = entries[index].density, label = os.date("%d.%m", entries[index].timestamp) } end
+    return {
+        { type = "heading", text = "Duplication trend" }, { type = "chart", data = points, height = 8 },
+        { type = "space" }, { type = "metrics", items = { { "Line duplication density", #points .. " snapshots", "muted" } } },
+    }
 end
-
-local function snapshot_details(document, state, entry)
-	local snapshot, err = M.load(state, entry)
-
-	if not snapshot then
-		ui.empty(
-			document,
-			tostring(err or "Cannot load snapshot")
-		)
-
-		return
-	end
-
-	local data = snapshot.data
-	local git = snapshot.git or {}
-
-	ui.add(document, "")
-
-	ui.metric(
-		document,
-		"    Saved at",
-		os.date(
-			"%d.%m.%Y %H:%M:%S",
-			snapshot.timestamp
-		)
-	)
-
-	ui.metric(
-		document,
-		"    Branch",
-		git.branch or "N/A",
-		"purple"
-	)
-
-	ui.metric(
-		document,
-		"    Commit",
-		git.commit
-		and git.commit:sub(1, 12)
-		or "N/A",
-		"cyan"
-	)
-
-	ui.add(document, "")
-
-	local metrics = {
-		{ "Analyzed files",    data.total_files },
-		{ "Affected files",    data.affected_files },
-		{ "Skipped files",     data.skipped_files },
-
-		{ "Total lines",       data.total_lines },
-		{ "Duplicated lines",  data.duplicated_lines },
-
-		{ "Total tokens",      data.total_tokens },
-		{ "Duplicated tokens", data.duplicated_tokens },
-
-		{ "Duplicate groups",  data.group_count },
-		{ "Occurrences",       data.occurrence_count },
-		{ "Pairs",             data.pair_count },
-	}
-
-	for _, metric in ipairs(metrics) do
-		ui.metric(
-			document,
-			"    " .. metric[1],
-			ui.number(metric[2])
-		)
-	end
-
-	ui.metric(
-		document,
-		"    Average similarity",
-		ui.similarity(data.average_similarity),
-		ui.similarity_color(data.average_similarity)
-	)
-
-	ui.add(document, "")
-
-	ui.density_bar(
-		document,
-		"    Line density",
-		data.density
-	)
-
-	ui.density_bar(
-		document,
-		"    Token density",
-		data.token_density
-	)
-
-	ui.distribution(document, data.kinds)
-
-	ui.add(document, "")
-	ui.separator(document)
+local function snapshot_details(state, entry)
+    local snapshot, err = M.load(state, entry)
+    if not snapshot then return { { type = "empty", text = tostring(err or "Cannot load snapshot") } } end
+    local data, git = snapshot.data, snapshot.git or {}
+    local metrics = {}
+    for _, item in ipairs({ { "Analyzed files", "total_files" }, { "Affected files", "affected_files" }, { "Skipped files", "skipped_files" },
+        { "Total lines", "total_lines" }, { "Duplicated lines", "duplicated_lines" }, { "Total tokens", "total_tokens" },
+        { "Duplicated tokens", "duplicated_tokens" }, { "Duplicate groups", "group_count" }, { "Occurrences", "occurrence_count" }, { "Pairs", "pair_count" } }) do
+        metrics[#metrics + 1] = { "    " .. item[1], ui.number(data[item[2]]) }
+    end
+    metrics[#metrics + 1] = { "    Average similarity", ui.similarity(data.average_similarity), ui.similarity_color(data.average_similarity) }
+    local density = {}
+    for _, item in ipairs({ { "    Line density", data.density }, { "    Token density", data.token_density } }) do
+        density[#density + 1] = { type = "metrics", items = { { item[1], ui.percent(item[2]), ui.density_color(item[2]) } } }
+        density[#density + 1] = { type = "progress", value = item[2], width = 100000, margin = 4, padding_color = false, color = ui.density_color(item[2]) }
+    end
+    return {
+        { type = "space" }, { type = "metrics", items = {
+            { "    Saved at", os.date("%d.%m.%Y %H:%M:%S", snapshot.timestamp) }, { "    Branch", git.branch or "N/A", "purple" },
+            { "    Commit", git.commit and git.commit:sub(1, 12) or "N/A", "cyan" },
+        } }, { type = "space" }, { type = "metrics", items = metrics }, { type = "space" },
+        { type = "group", items = density },
+        { type = "custom", render = function(document) ui.distribution(document, data.kinds) end },
+        { type = "space" }, { type = "separator" },
+    }
 end
+local function snapshots(state)
+    local entries = M.select(state.entries, state)
+    return {
+        { type = "heading", text = "Saved snapshots" },
+        { type = "metrics", items = {
+            { "Showing", string.format("%d / %d", #entries, #state.entries) },
+            { "Sort", (M.sort_labels[state.sort] or state.sort) .. (state.descending and " ↓" or " ↑") },
+        } },
+        { type = "metrics", visible = state.search ~= "", items = { { "Search", state.search, "cyan" } } },
+        { type = "space" }, { type = "empty", text = "No matching snapshots", visible = #entries == 0 },
+        { type = "table", id = "duplicate-snapshots", controls = false, qualified_ids = false,
+        rows = entries, row_id = M.snapshot_id,
+        is_expanded = function(entry) return state.expanded[entry.id] end,
+        columns = {
+            { key = "name", label = "Snapshot", flex = 1, value = function(entry)
+                return (state.expanded[entry.id] and "▾ " or "▸ ") .. entry.name
+            end },
+            { key = "timestamp", label = "Date", width = 16, format = function(value) return os.date("%d.%m.%y %H:%M", value) end },
+            { key = "group_count", label = "Groups", width = 8, align = "right", format = "number" },
+            { key = "duplicated_lines", label = "Lines", width = 10, align = "right", format = "number" },
+            { key = "density", label = "Density", width = 10, align = "right", format = ui.percent, color = ui.density_color },
+        },
+        row_actions = function(entry) return { kind = "snapshot", entry = entry } end,
+        details = function(entry) return snapshot_details(state, entry) end,
 
-local function snapshots(document, state)
-	ui.heading(document, "Saved snapshots")
-
-	local entries = M.select(
-		state.entries,
-		state
-	)
-
-	ui.metric(
-		document,
-		"Showing",
-		string.format(
-			"%d / %d",
-			#entries,
-			#state.entries
-		)
-	)
-
-	ui.metric(
-		document,
-		"Sort",
-		(M.sort_labels[state.sort] or state.sort)
-		.. (state.descending and " ↓" or " ↑")
-	)
-
-	if state.search ~= "" then
-		ui.metric(
-			document,
-			"Search",
-			state.search,
-			"cyan"
-		)
-	end
-
-	ui.add(document, "")
-
-	if #entries == 0 then
-		ui.empty(
-			document,
-			"No matching snapshots"
-		)
-
-		return
-	end
-
-	local columns = ui.columns(document, {
-		{
-			name = "Snapshot",
-			color = "text",
-		},
-		{
-			name = "Date",
-			width = 16,
-		},
-		{
-			name = "Groups",
-			width = 8,
-			right = true,
-		},
-		{
-			name = "Lines",
-			width = 10,
-			right = true,
-		},
-		{
-			name = "Density",
-			width = 10,
-			right = true,
-		},
-	})
-
-	if not columns then
-		ui.empty(document, "Window is too narrow")
-		return
-	end
-
-	ui.table_header(document, columns)
-
-	for _, entry in ipairs(entries) do
-		local expanded = state.expanded[entry.id]
-
-		columns[5].color =
-			ui.density_color(entry.density)
-
-		ui.table_row(document, columns, {
-			(expanded and "▾ " or "▸ ")
-			.. entry.name,
-
-			os.date(
-				"%d.%m.%y %H:%M",
-				entry.timestamp
-			),
-
-			ui.number(entry.group_count),
-			ui.number(entry.duplicated_lines),
-			ui.percent(entry.density),
-		}, {
-			kind = "snapshot",
-			entry = entry,
-		}, M.snapshot_id(entry))
-
-		if expanded then
-			snapshot_details(
-				document,
-				state,
-				entry
-			)
-		end
-	end
+            visible = #entries > 0,
+        },
+    }
 end
-
+function M.components(result, state)
+    state = state or M.new_state()
+    if state.root ~= result.root then M.reload(state, result.root) end
+    return { { type = "group", items = overview(state.entries) }, { type = "group", items = trend(state.entries) }, { type = "group", items = snapshots(state) } }
+end
 function M.render(document, result, state)
-	state = state or M.new_state()
-
-	if state.root ~= result.root then
-		M.reload(state, result.root)
-	end
-
-	overview(document, state.entries)
-	trend(document, state.entries)
-	snapshots(document, state)
+    require("core.ui").compose(document, M.components(result, state), state)
 end
 
 local function notify_error(err)
@@ -482,10 +211,10 @@ local function notify_error(err)
 end
 
 function M.save(state, result, complete)
-	vim.ui.input({
+	require("core.ui").input({ options = {
 		prompt = "Snapshot name: ",
 		default = os.date("%Y-%m-%d %H:%M:%S"),
-	}, function(name)
+	}, on_submit = function(name)
 		if name == nil then
 			return
 		end
@@ -521,67 +250,32 @@ function M.save(state, result, complete)
 		)
 
 		complete(M.snapshot_id(snapshot))
-	end)
+	end })
 end
 
 function M.rename(state, entry, complete)
-	vim.ui.input({
-		prompt = "Rename snapshot: ",
-		default = entry.name,
-	}, function(name)
-		if name == nil then
-			return
-		end
-
-		local ok, err = history.rename(
-			state.root,
-			entry.id,
-			name
-		)
-
-		if not ok then
-			notify_error(err)
-			return
-		end
-
-		M.reload(state, state.root)
-
-		complete(M.snapshot_id(entry))
-	end)
+    actions.rename({
+        prompt = "Rename snapshot: ", default = entry.name,
+        apply = function(name) return history.rename(state.root, entry.id, name) end,
+        error = notify_error,
+        complete = function()
+            M.reload(state, state.root)
+            complete(M.snapshot_id(entry))
+        end,
+    })
 end
-
 function M.delete(state, entry, complete)
-	vim.ui.select({
-		"Cancel",
-		"Delete",
-	}, {
-		prompt = "Delete " .. entry.name .. "?",
-	}, function(choice)
-		if choice ~= "Delete" then
-			return
-		end
-
-		local ok, err = history.delete(
-			state.root,
-			entry.id
-		)
-
-		if not ok then
-			notify_error(err)
-			return
-		end
-
-		M.reload(state, state.root)
-
-		vim.notify(
-			"Snapshot deleted",
-			vim.log.levels.INFO
-		)
-
-		complete()
-	end)
+    actions.remove({
+        prompt = "Delete " .. entry.name .. "?",
+        apply = function() return history.delete(state.root, entry.id) end,
+        error = notify_error,
+        complete = function()
+            M.reload(state, state.root)
+            vim.notify("Snapshot deleted", vim.log.levels.INFO)
+            complete()
+        end,
+    })
 end
-
 local function snapshot_result(snapshot)
 	return {
 		root = snapshot.root,
@@ -613,14 +307,14 @@ function M.export(state, entry)
 			.. (category and "-" .. category or "")
 			.. "." .. extension
 
-		vim.ui.input({
+		require("core.ui").input({ options = {
 			prompt = "Export path: ",
 			default = vim.fs.joinpath(
 				state.root,
 				filename
 			),
 			completion = "file",
-		}, function(path)
+		}, on_submit = function(path)
 			if not path or vim.trim(path) == "" then
 				return
 			end
@@ -653,50 +347,50 @@ function M.export(state, entry)
 			end
 
 			if vim.fn.filereadable(path) == 1 then
-				vim.ui.select({
+				require("core.ui").select({ items = {
 					"Cancel",
 					"Overwrite",
-				}, {
+				}, options = {
 					prompt = "File already exists",
-				}, function(choice)
+				}, on_select = function(choice)
 					if choice == "Overwrite" then
 						perform(true)
 					end
-				end)
+				end })
 			else
 				perform(false)
 			end
-		end)
+		end })
 	end
 
-	vim.ui.select({
+	require("core.ui").select({ items = {
 		"json",
 		"csv",
 		"markdown",
-	}, {
+	}, options = {
 		prompt = "Export format",
-	}, function(format)
+	}, on_select = function(format)
 		if not format then
 			return
 		end
 
 		if format == "csv" then
-			vim.ui.select({
+			require("core.ui").select({ items = {
 				"files",
 				"packages",
 				"groups",
 				"occurrences",
-			}, {
+			}, options = {
 				prompt = "CSV category",
-			}, function(category)
+			}, on_select = function(category)
 				if category then
 					write(format, category)
 				end
-			end)
+			end })
 		else
 			write(format)
 		end
-	end)
+	end })
 end
 
 local comparison_metrics = {
@@ -718,220 +412,48 @@ local comparison_metrics = {
 	{ "Token density",     "token_density",    true },
 }
 
-local function comparison_document(left, right, width)
-	local document = ui.new(width)
-
-	ui.heading(document, "Snapshot comparison")
-
-	ui.metric(
-		document,
-		"Baseline",
-		left.name,
-		"blue"
-	)
-
-	ui.metric(
-		document,
-		"Target",
-		right.name,
-		"cyan"
-	)
-
-	if not vim.deep_equal(
-			left.settings,
-			right.settings
-		) then
-		ui.add(document, "")
-		ui.add(
-			document,
-			"  Warning: analysis settings differ",
-			"yellow"
-		)
-	end
-
-	local change = right.data.density
-		- left.data.density
-
-	ui.heading(document, "Density change")
-
-	ui.big_cards(document, {
-		{
-			"Baseline (%)",
-			left.data.density,
-			ui.density_color(left.data.density),
-		},
-		{
-			"Target (%)",
-			right.data.density,
-			ui.density_color(right.data.density),
-		},
-		{
-			"Change (pp)",
-			change,
-			ui.density_change_color(change),
-		},
-	})
-
-	ui.heading(document, "Metrics")
-
-	local columns = ui.columns(document, {
-		{ name = "Metric" },
-		{
-			name = "Baseline",
-			width = 13,
-			right = true,
-		},
-		{
-			name = "Target",
-			width = 13,
-			right = true,
-		},
-		{
-			name = "Change",
-			width = 14,
-			right = true,
-		},
-	})
-
-	if not columns then
-		ui.empty(document, "Window is too narrow")
-		return document
-	end
-
-	ui.table_header(document, columns)
-
-	for _, metric in ipairs(comparison_metrics) do
-		local a = left.data[metric[2]] or 0
-		local b = right.data[metric[2]] or 0
-		local delta = b - a
-
-		local format = metric[3]
-			and ui.percent
-			or ui.number
-
-		local duplicated = metric[2]:find(
-			"^duplicated_"
-		)
-
-		local meaningful = duplicated
-			or metric[3]
-			or metric[2] == "group_count"
-			or metric[2] == "occurrence_count"
-			or metric[2] == "pair_count"
-			or metric[2] == "affected_files"
-
-		columns[4].color = meaningful
-			and ui.density_change_color(delta)
-			or "text"
-
-		ui.table_row(document, columns, {
-			metric[1],
-			format(a),
-			format(b),
-			metric[3]
-			and signed_density(delta)
-			or ui.delta(delta),
-		})
-	end
-
-	ui.heading(document, "Duplicate types")
-
-	ui.table_header(document, columns)
-
-	for _, kind in ipairs({
-		"exact",
-		"structural",
-		"similar",
-	}) do
-		local a = left.data.kinds[kind] or 0
-		local b = right.data.kinds[kind] or 0
-
-		columns[4].color =
-			ui.density_change_color(b - a)
-
-		ui.table_row(document, columns, {
-			ui.kind_label(kind),
-			ui.number(a),
-			ui.number(b),
-			ui.delta(b - a),
-		})
-	end
-
-	return document
+local function comparison_components(left, right)
+    local change = right.data.density - left.data.density
+    local rows, kinds = {}, {}
+    for _, metric in ipairs(comparison_metrics) do
+        local a, b = left.data[metric[2]] or 0, right.data[metric[2]] or 0
+        local format = metric[3] and ui.percent or ui.number
+        local meaningful = metric[2]:find("^duplicated_") or metric[3] or vim.tbl_contains({ "group_count", "occurrence_count", "pair_count", "affected_files" }, metric[2])
+        rows[#rows + 1] = { name = metric[1], before = format(a), after = format(b), delta = metric[3] and signed_density(b - a) or ui.delta(b - a),
+            color = meaningful and ui.density_change_color(b - a) or "text" }
+    end
+    for _, kind in ipairs({ "exact", "structural", "similar" }) do
+        local a, b = left.data.kinds[kind] or 0, right.data.kinds[kind] or 0
+        kinds[#kinds + 1] = { name = ui.kind_label(kind), before = ui.number(a), after = ui.number(b), delta = ui.delta(b - a), color = ui.density_change_color(b - a) }
+    end
+    local columns = {
+        { key = "name", label = "Metric", flex = 1 },
+        { key = "before", label = "Baseline", width = 13, align = "right" },
+        { key = "after", label = "Target", width = 13, align = "right" },
+        { key = "delta", label = "Change", width = 14, align = "right", color = function(_, row) return row.color end },
+    }
+    return {
+        { type = "heading", text = "Snapshot comparison" }, { type = "metrics", items = { { "Baseline", left.name, "blue" }, { "Target", right.name, "cyan" } } },
+        { type = "group", visible = not vim.deep_equal(left.settings, right.settings), items = {
+            { type = "space" }, { type = "text", text = "  Warning: analysis settings differ", color = "yellow" },
+        } },
+        { type = "heading", text = "Density change" }, { type = "big_cards", items = {
+            { "Baseline (%)", left.data.density, ui.density_color(left.data.density) },
+            { "Target (%)", right.data.density, ui.density_color(right.data.density) },
+            { "Change (pp)", change, ui.density_change_color(change) },
+        } },
+        { type = "table", id = "metrics", title = "Metrics", controls = false, spacing = false, separator = false, rows = rows, row_id = "name", columns = columns },
+        { type = "table", id = "kinds", title = "Duplicate types", controls = false, spacing = false, separator = false, rows = kinds, row_id = "name", columns = columns },
+    }
 end
-
 function M.open_comparison(left, right)
-	local window = ui.window(
-		" Snapshot Comparison ",
-		"go_duplicates_comparison"
-	)
-
-	local function render()
-		if not vim.api.nvim_win_is_valid(
-				window.win
-			) then
-			return
-		end
-
-		local width = math.max(
-			1,
-			vim.api.nvim_win_get_width(window.win) - 2
-		)
-
-		local document = comparison_document(
-			left,
-			right,
-			width
-		)
-
-		ui.render(window, document)
-
-		ui.footer(
-			window,
-			"s Swap · q Close"
-		)
-	end
-
-	vim.keymap.set("n", "s", function()
-		left, right = right, left
-		render()
-	end, {
-		buffer = window.buf,
-		silent = true,
-	})
-
-	vim.keymap.set("n", "q", function()
-		window:close()
-	end, {
-		buffer = window.buf,
-		silent = true,
-	})
-
-	local group = vim.api.nvim_create_augroup(
-		"DuplicateHistoryComparison_" .. window.buf,
-		{ clear = true }
-	)
-
-	vim.api.nvim_create_autocmd("VimResized", {
-		group = group,
-		callback = function()
-			vim.schedule(render)
-		end,
-	})
-
-	vim.api.nvim_create_autocmd("BufWipeout", {
-		group = group,
-		buffer = window.buf,
-		once = true,
-		callback = function()
-			pcall(
-				vim.api.nvim_del_augroup_by_id,
-				group
-			)
-		end,
-	})
-
-	render()
+    local state = { left = left, right = right }
+    return require("core.ui").report({
+        title = " Snapshot Comparison ", filetype = "go_duplicates_comparison", state = state,
+        components = function() return comparison_components(state.left, state.right) end,
+        footer = "s Swap · q Close",
+        commands = { s = { run = function() state.left, state.right = state.right, state.left end, refresh = true } },
+    })
 end
 
 function M.compare(state, entry)
@@ -952,7 +474,7 @@ function M.compare(state, entry)
 		return
 	end
 
-	vim.ui.select(candidates, {
+	require("core.ui").select({ items = candidates, options = {
 		prompt = "Select target snapshot",
 
 		format_item = function(item)
@@ -966,7 +488,7 @@ function M.compare(state, entry)
 				ui.percent(item.density)
 			)
 		end,
-	}, function(choice)
+	}, on_select = function(choice)
 		if not choice then
 			return
 		end
@@ -990,7 +512,7 @@ function M.compare(state, entry)
 		end
 
 		M.open_comparison(left, right)
-	end)
+	end })
 end
 
 return M

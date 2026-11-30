@@ -234,4 +234,55 @@ function M.build(root, files, report)
     return result
 end
 
+
+-- Pure report projections shared by screen specifications.
+local function report_identity(entry)
+	return (entry.path or "")
+		.. ":"
+		.. (entry.name or "")
+end
+
+
+local function report_sorted(entries, state)
+	local result = vim.list_extend({}, entries)
+
+	table.sort(result, function(a, b)
+		local av
+		local bv
+
+		if state.sort == "name" then
+			av = report_identity(a)
+			bv = report_identity(b)
+		else
+			av = a[state.sort] or 0
+			bv = b[state.sort] or 0
+		end
+
+		if av == bv then
+			return report_identity(a) < report_identity(b)
+		end
+
+		if state.descending then
+			return av > bv
+		else
+			return av < bv
+		end
+	end)
+
+	return result
+end
+
+
+local function report_matches(state, value)
+	return state.filter == ""
+		or value:lower():find(
+			state.filter:lower(), 1, true
+		) ~= nil
+end
+
+
+M.identity = report_identity
+M.sort_entries = report_sorted
+M.matches_filter = report_matches
+
 return M

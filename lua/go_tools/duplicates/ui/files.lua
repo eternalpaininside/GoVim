@@ -1,4 +1,5 @@
 local M = {}
+local list = require("core.ui.list")
 
 local ui = require("go_tools.duplicates.ui")
 
@@ -31,15 +32,8 @@ M.sort_labels = {
 }
 
 function M.new_state()
-    return {
-        filter = "all",
-        search = "",
-        sort = "density",
-        descending = true,
-        expanded = {},
-    }
+    return list.state("density")
 end
-
 function M.file_id(file)
     return "file:" .. file.path
 end
@@ -90,57 +84,13 @@ local function sort_value(file, sort)
     return file.density
 end
 
-function M.select(files, state)
-    local result = {}
-
-    for _, file in ipairs(files or {}) do
-        if M.matches(file, state) then
-            table.insert(result, file)
-        end
-    end
-
-    table.sort(result, function(a, b)
-        local av = sort_value(a, state.sort)
-        local bv = sort_value(b, state.sort)
-
-        if av == bv then
-            return a.path < b.path
-        end
-
-        if state.descending then
-            return av > bv
-        end
-
-        return av < bv
-    end)
-
-    return result
+function M.select(rows, state)
+    return list.select(rows, state, {
+        matches = function(row) return M.matches(row, state) end,
+        value = sort_value,
+        tie = function(a, b) return a.path < b.path end,
+    })
 end
-
-function M.is_expanded(state, file)
-    return state.expanded[M.file_id(file)] == true
-end
-
-function M.toggle(state, file)
-    local id = M.file_id(file)
-
-    state.expanded[id] = not state.expanded[id]
-end
-
-function M.expand(state, file)
-    state.expanded[M.file_id(file)] = true
-end
-
-function M.expand_all(state, files)
-    for _, file in ipairs(files) do
-        M.expand(state, file)
-    end
-end
-
-function M.collapse_all(state)
-    state.expanded = {}
-end
-
 function M.index_occurrences(groups)
     local result = {}
 
@@ -186,247 +136,61 @@ function M.index_occurrences(groups)
     return result
 end
 
-local function render_controls(document, state)
-    local segments = {
-        { "  Filter: ", "text" },
+for method, callback in pairs(list.expansion(M.file_id)) do M[method] = callback end
+
+local function occurrence_segments(entry, width)
+    local group, occurrence = entry.group, entry.occurrence
+    local first, last = ui.occurrence_lines(occurrence)
+    local label = string.format("      #%03d %s", group.id, ui.kind_label(group.kind))
+    local location = string.format(" · %d-%d", first, last)
+    local details = string.format(" · %s tokens · %s avg.", ui.number(occurrence.token_count), ui.similarity(group.average_similarity))
+    if width - ui.width(label) - ui.width(location) < ui.width(details) then details = "" end
+    return { { label, ui.kind_color(group.kind) }, { location, "text" }, { details, "muted" } }
+end
+local function details(file, entries)
+    return {
+        { type = "segments", items = {
+            { "      Token density: ", "muted" }, { ui.percent(file.token_density), ui.density_color(file.token_density) },
+            { "  ·  Tokens: ", "muted" }, { ui.number(file.duplicated_tokens) .. " / " .. ui.number(file.total_tokens), "cyan" },
+        } },
+        { type = "segments", items = { { "      Groups: ", "muted" }, { ui.number(file.group_count), "blue" },
+            { "  ·  Occurrences: ", "muted" }, { ui.number(file.occurrence_count), "purple" } } },
+        { type = "text", text = "      No duplicate occurrences", color = "green", visible = #entries == 0 },
+        { type = "space", visible = #entries > 0 },
+        { type = "entries", items = entries,
+            segments = function(entry, _, _, _, document) return occurrence_segments(entry, document.width) end,
+            action = function(entry) return { kind = "occurrence", group = entry.group, occurrence = entry.occurrence, index = entry.index } end,
+            row_id = function(entry) return ui.occurrence_id(entry.group, entry.occurrence) end },
+        { type = "space" },
     }
-
-    local labels = {
-        all = "All",
-        affected = "Affected",
-        clean = "Clean",
-    }
-
-    for _, filter in ipairs(M.filters) do
-        table.insert(segments, {
-            " " .. labels[filter] .. " ",
-            state.filter == filter
-                and "active"
-                or "muted",
-        })
-    end
-
-    ui.segments(document, segments)
-
-    ui.segments(document, {
-        { "  Sort: ", "text" },
-        {
-            M.sort_labels[state.sort],
-            "blue",
-        },
-        {
-            state.descending and " ↓" or " ↑",
-            "cyan",
-        },
-    })
-
-    if state.search ~= "" then
-        ui.segments(document, {
-            { "  Search: ", "text" },
-            { state.search, "cyan" },
-        })
-    end
 end
 
-local function render_occurrence(document, entry)
-    local group = entry.group
-    local occurrence = entry.occurrence
-
-    local first, last =
-        ui.occurrence_lines(occurrence)
-
-    local label = string.format(
-        "      #%03d %s",
-        group.id,
-        ui.kind_label(group.kind)
-    )
-
-    local location = string.format(
-        " · %d-%d",
-        first,
-        last
-    )
-
-    local details = string.format(
-        " · %s tokens · %s avg.",
-        ui.number(occurrence.token_count),
-        ui.similarity(group.average_similarity)
-    )
-
-    local available = document.width
-        - ui.width(label)
-        - ui.width(location)
-
-    if available < ui.width(details) then
-        details = ""
-    end
-
-    ui.segments(document, {
-        {
-            label,
-            ui.kind_color(group.kind),
+function M.components(result, state)
+    state = state or M.new_state()
+    local all = result.statistics.files or {}
+    local files = M.select(all, state)
+    local occurrences = M.index_occurrences(result.groups)
+    return { { type = "collection", title = "File duplication", label = "Showing files", empty = "No matching files",
+        state = state, rows = files, total = #all, filters = M.filters, labels = { all = "All", affected = "Affected", clean = "Clean" }, sort_labels = M.sort_labels,
+        table = { type = "table", id = "duplicate-files", controls = false, qualified_ids = false,
+        rows = files, row_id = M.file_id,
+        is_expanded = function(file) return M.is_expanded(state, file) end,
+        columns = {
+            { key = "name", label = "File", flex = 1, value = function(file)
+                return (M.is_expanded(state, file) and "▼ " or "▶ ") .. (file.relative_path or file.path)
+            end },
+            { key = "total_lines", label = "Lines", width = 10, align = "right", format = "number" },
+            { key = "duplicated_lines", label = "Duplicated", width = 12, align = "right", format = "number" },
+            { key = "density", label = "Density", width = 10, align = "right", format = ui.percent, color = ui.density_color },
         },
-        {
-            location,
-            "text",
-        },
-        {
-            details,
-            "muted",
-        },
-    }, {
-        kind = "occurrence",
-        group = group,
-        occurrence = occurrence,
-        index = entry.index,
-    }, ui.occurrence_id(group, occurrence))
-end
-
-local function render_details(document, file, entries)
-    ui.segments(document, {
-        { "      Token density: ", "muted" },
-        {
-            ui.percent(file.token_density),
-            ui.density_color(file.token_density),
-        },
-        { "  ·  Tokens: ", "muted" },
-        {
-            ui.number(file.duplicated_tokens)
-                .. " / "
-                .. ui.number(file.total_tokens),
-            "cyan",
-        },
-    })
-
-    ui.segments(document, {
-        { "      Groups: ", "muted" },
-        {
-            ui.number(file.group_count),
-            "blue",
-        },
-        { "  ·  Occurrences: ", "muted" },
-        {
-            ui.number(file.occurrence_count),
-            "purple",
-        },
-    })
-
-    if #entries == 0 then
-        ui.add(
-            document,
-            "      No duplicate occurrences",
-            "green"
-        )
-    else
-        ui.add(document, "")
-
-        for _, entry in ipairs(entries) do
-            render_occurrence(document, entry)
-        end
-    end
-
-    ui.add(document, "")
-end
-
-local function render_file(
-    document,
-    file,
-    state,
-    columns,
-    entries
-)
-    local expanded = M.is_expanded(state, file)
-
-    local label = (expanded and "▼ " or "▶ ")
-        .. (file.relative_path or file.path)
-
-    columns[4].color = ui.density_color(
-        file.density
-    )
-
-    ui.table_row(document, columns, {
-        label,
-        ui.number(file.total_lines),
-        ui.number(file.duplicated_lines),
-        ui.percent(file.density),
-    }, {
-        kind = "file",
-        file = file,
-    }, M.file_id(file))
-
-    if expanded then
-        render_details(document, file, entries)
-    end
+        row_actions = function(file) return { kind = "file", file = file } end,
+        details = function(file) return details(file, occurrences[file.path] or {}) end,
+ },
+    } }
 end
 
 function M.render(document, result, state)
-    state = state or M.new_state()
-
-    local all = result.statistics.files or {}
-    local files = M.select(all, state)
-
-    ui.heading(document, "File duplication")
-
-    render_controls(document, state)
-
-    ui.add(document, "")
-
-    ui.metric(
-        document,
-        "Showing files",
-        string.format("%d / %d", #files, #all),
-        "cyan"
-    )
-
-    ui.add(document, "")
-
-    if #files == 0 then
-        ui.empty(document, "No matching files")
-        return
-    end
-
-    local columns = ui.columns(document, {
-        {
-            name = "File",
-            color = "text",
-        },
-        {
-            name = "Lines",
-            width = 10,
-            right = true,
-        },
-        {
-            name = "Duplicated",
-            width = 12,
-            right = true,
-        },
-        {
-            name = "Density",
-            width = 10,
-            right = true,
-        },
-    })
-
-    if not columns then
-        ui.empty(document, "Window is too narrow")
-        return
-    end
-
-    local occurrences = M.index_occurrences(
-        result.groups
-    )
-
-    ui.table_header(document, columns)
-
-    for _, file in ipairs(files) do
-        render_file(
-            document,
-            file,
-            state,
-            columns,
-            occurrences[file.path] or {}
-        )
-    end
+    require("core.ui").compose(document, M.components(result, state), state)
 end
 
 return M

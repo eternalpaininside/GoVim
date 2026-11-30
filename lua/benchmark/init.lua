@@ -184,11 +184,11 @@ local function run(pattern)
         'exit "$status"',
     }, "\n")
 
-    Snacks.terminal.open({
+    require("core.ui").terminal({ command = {
         "/bin/bash",
         "-c",
         script,
-    }, {
+    },
         cwd = vim.fs.dirname(file),
 
         auto_close = false,
@@ -377,170 +377,31 @@ function M.generate()
 end
 
 function M.configure()
-	local draft = vim.deepcopy(config)
-	local win
-
-	local function render()
-		local lines = {
-			"",
-			"  Benchmark time    : " .. draft.benchtime,
-			"",
-			"  Repeat count      : " .. draft.count,
-			"",
-			"  GOMAXPROCS        : " ..
-			(draft.cpu == "" and "default" or draft.cpu),
-			"",
-			"  Memory statistics : " ..
-			(draft.benchmem and "[x] Enabled" or "[ ] Disabled"),
-			"",
-			"  ─────────────────────────────────────",
-			"  Enter: Edit     s: Save",
-			"  r: Reset        q: Cancel",
-			"",
-		}
-
-		vim.bo[win.buf].modifiable = true
-
-		vim.api.nvim_buf_set_lines(
-			win.buf, 0, -1, false, lines
-		)
-
-		vim.bo[win.buf].modifiable = false
-	end
-
-	local function edit()
-		local row = vim.api.nvim_win_get_cursor(
-			win.win
-		)[1]
-
-		if row == 2 then
-			vim.ui.input({
-				prompt = "Benchmark time: ",
-				default = draft.benchtime,
-			}, function(value)
-				if value and value ~= "" then
-					draft.benchtime = value
-					render()
-				end
-			end)
-		elseif row == 4 then
-			vim.ui.input({
-				prompt = "Repeat count: ",
-				default = tostring(draft.count),
-			}, function(value)
-				if not value then
-					return
-				end
-
-				local n = tonumber(value)
-
-				if not n or n < 1 or n % 1 ~= 0 then
-					notify("Expected a positive integer")
-					return
-				end
-
-				draft.count = n
-				render()
-			end)
-		elseif row == 6 then
-			vim.ui.input({
-				prompt = "CPU values: ",
-				default = draft.cpu,
-			}, function(value)
-				if value == nil then
-					return
-				end
-
-				value = value:gsub("%s+", "")
-
-				if value ~= "" then
-					for _, part in ipairs(
-						vim.split(value, ",", {
-							plain = true,
-						})
-					) do
-						if not part:match("^%d+$")
-							or tonumber(part) < 1 then
-							notify("Invalid CPU values")
-							return
-						end
-					end
-				end
-
-				draft.cpu = value
-				render()
-			end)
-		elseif row == 8 then
-			draft.benchmem = not draft.benchmem
-			render()
-		end
-	end
-
-	win = Snacks.win({
-		position = "float",
-		width = 48,
-		height = 13,
-		border = "rounded",
-
-		title = " Benchmark Configuration ",
-		title_pos = "center",
-
-		wo = {
-			number = false,
-			relativenumber = false,
-			cursorline = true,
-			signcolumn = "no",
-			foldcolumn = "0",
-			wrap = false,
-		},
-
-		keys = {
-			edit = {
-				"<CR>",
-				function()
-					edit()
-				end,
-				desc = "Edit option",
-			},
-
-			save = {
-				"s",
-				function()
-					config = vim.deepcopy(draft)
-					save_config()
-					win:close()
-
-					vim.notify(
-						"Benchmark configuration saved"
-					)
-				end,
-				desc = "Save configuration",
-			},
-
-			reset = {
-				"r",
-				function()
-					draft = vim.deepcopy(defaults)
-					render()
-				end,
-				desc = "Reset defaults",
-			},
-
-			cancel = {
-				"q",
-				function()
-					win:close()
-				end,
-				desc = "Cancel",
-			},
-		},
-	})
-
-	render()
-
-	vim.api.nvim_win_set_cursor(
-		win.win, { 2, 0 }
-	)
+    return require("core.ui").form({ title = " Benchmark Configuration ", filetype = "go-benchmark-config",
+        width = 48, height = 13, values = vim.deepcopy(config),
+        schema = {
+            { key = "benchtime", label = "Benchmark time", kind = "string", allow_empty = false },
+            { key = "count", label = "Repeat count", kind = "number", integer = true, min = 1 },
+            { key = "cpu", label = "GOMAXPROCS", kind = "string", format = function(value) return value == "" and "default" or value end, parse = function(input)
+                local value = input:gsub("%s+", "")
+                if value ~= "" then
+                    for _, part in ipairs(vim.split(value, ",", { plain = true })) do
+                        if not part:match("^%d+$") or tonumber(part) < 1 then return nil, "Invalid CPU values" end
+                    end
+                end
+                return value
+            end },
+            { key = "benchmem", label = "Memory statistics", kind = "boolean", format = function(value) return value and "[x] Enabled" or "[ ] Disabled" end },
+        },
+        footer = "Enter Edit · s Save · r Reset · q Cancel",
+        actions = { r = function(state) state.values = vim.deepcopy(defaults) end },
+        on_submit = function(values, close)
+            config = vim.deepcopy(values)
+            save_config()
+            close()
+            vim.notify("Benchmark configuration saved")
+        end,
+    })
 end
 
 return M

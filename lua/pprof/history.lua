@@ -222,7 +222,7 @@ local function select_profile(title, callback)
 		})
 	end
 
-	Snacks.picker({
+	require("core.ui").picker({
 		title = title,
 		items = items,
 

@@ -73,7 +73,7 @@ local function select_result(title, callback, exclude)
 		return
 	end
 
-	Snacks.picker.pick({
+	require("core.ui").picker({
 		title = title,
 		items = items,
 
@@ -116,10 +116,10 @@ function M.save()
 
 	local directory = get_directory()
 
-	vim.ui.input({
+	require("core.ui").input({ options = {
 		prompt = "Benchmark result name: ",
 		default = os.date("%Y-%m-%d_%H-%M-%S"),
-	}, function(name)
+	}, on_submit = function(name)
 		if not name or name == "" then
 			return
 		end
@@ -147,22 +147,22 @@ function M.save()
 		end
 
 		if vim.fn.filereadable(destination) == 1 then
-			vim.ui.select({
+			require("core.ui").select({ items = {
 				"Overwrite",
 				"Cancel",
-			}, {
+			}, options = {
 				prompt = "Result already exists",
-			}, function(choice)
+			}, on_select = function(choice)
 				if choice == "Overwrite" then
 					save()
 				end
-			end)
+			end })
 
 			return
 		end
 
 		save()
-	end)
+	end })
 end
 
 function M.compare()
@@ -188,45 +188,21 @@ function M.history()
 	select_result("Benchmark history", function(result)
 		local lines = vim.fn.readfile(result.path)
 
-		local win = Snacks.win({
-			position = "float",
-			width = 0.85,
-			height = 0.75,
-
-			border = "rounded",
-			title = " " .. result.name .. " ",
-			title_pos = "center",
-
-			wo = {
-				number = false,
-				relativenumber = false,
-				wrap = false,
-				signcolumn = "no",
-			},
-		})
-
-		vim.bo[win.buf].modifiable = true
-
-		vim.api.nvim_buf_set_lines(
-			win.buf,
-			0,
-			-1,
-			false,
-			lines
-		)
-
-		vim.bo[win.buf].modifiable = false
+		return require("core.ui").raw({
+            title = " " .. result.name .. " ",  width = 0.85, height = 0.75,
+            lines = lines,
+        })
 	end)
 end
 
 function M.delete()
 	select_result("Delete benchmark result", function(result)
-		vim.ui.select({
+		require("core.ui").select({ items = {
 			"Delete",
 			"Cancel",
-		}, {
+		}, options = {
 			prompt = "Delete " .. result.name .. "?",
-		}, function(choice)
+		}, on_select = function(choice)
 			if choice ~= "Delete" then
 				return
 			end
@@ -236,7 +212,7 @@ function M.delete()
 			else
 				notify("Cannot delete result", vim.log.levels.ERROR)
 			end
-		end)
+		end })
 	end)
 end
 

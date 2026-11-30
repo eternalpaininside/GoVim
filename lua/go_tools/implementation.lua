@@ -241,12 +241,12 @@ function M.generate()
 			return
 		end
 
-		vim.ui.select({
+		require("core.ui").select({ items = {
 			"*" .. receiver_name,
 			receiver_name,
-		}, {
+		}, options = {
 			prompt = "Receiver type",
-		}, function(receiver_type)
+		}, on_select = function(receiver_type)
 			if not receiver_type then
 				return
 			end
@@ -320,7 +320,7 @@ function M.generate()
 			vim.notify(
 				interface .. " methods generated"
 			)
-		end)
+		end })
 	end)
 end
 

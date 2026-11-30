@@ -96,7 +96,7 @@ function M.select(context, callback)
         })
     end
 
-    Snacks.picker({
+    require("core.ui").picker({
         title = "Select Profile Metric",
 
         items = items,

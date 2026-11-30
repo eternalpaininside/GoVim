@@ -1,7 +1,6 @@
 local M = {}
 local last_profile = nil
 
-local ns = vim.api.nvim_create_namespace("pprof_source")
 
 local function notify(message, level)
 	vim.notify(message, level or vim.log.levels.INFO, {
@@ -9,35 +8,12 @@ local function notify(message, level)
 	})
 end
 
-local function setup_highlights()
-	local groups = {
-		PprofSourceTitle = "Title",
-		PprofSourceHeader = "Comment",
-		PprofSourceBorder = "FloatBorder",
-		PprofSourceLine = "LineNr",
-		PprofSourceLow = "DiagnosticOk",
-		PprofSourceMedium = "DiagnosticWarn",
-		PprofSourceHigh = "DiagnosticError",
-	}
-
-	for name, link in pairs(groups) do
-		vim.api.nvim_set_hl(0, name, {
-			link = link,
-		})
-	end
-
-	vim.api.nvim_set_hl(0, "PprofHeatLow", {
-		bg = "#20332e",
-	})
-
-	vim.api.nvim_set_hl(0, "PprofHeatMedium", {
-		bg = "#3b3326",
-	})
-
-	vim.api.nvim_set_hl(0, "PprofHeatHigh", {
-		bg = "#402631",
-	})
-end
+local highlights = {
+    PprofSourceTitle = { link = "Title" }, PprofSourceHeader = { link = "Comment" },
+    PprofSourceBorder = { link = "FloatBorder" }, PprofSourceLine = { link = "LineNr" },
+    PprofSourceLow = { link = "DiagnosticOk" }, PprofSourceMedium = { link = "DiagnosticWarn" }, PprofSourceHigh = { link = "DiagnosticError" },
+    PprofHeatLow = { bg = "#20332e" }, PprofHeatMedium = { bg = "#3b3326" }, PprofHeatHigh = { bg = "#402631" },
+}
 
 -- Parsing
 
@@ -185,517 +161,53 @@ local function heat_highlight(value, total)
 end
 
 local function show_raw(output, parent)
-	local win = Snacks.win({
-		position = "float",
-		width = 0.95,
-		height = 0.9,
-		border = "rounded",
-		title = " Raw Source Profile ",
-		title_pos = "center",
-		wo = {
-			number = false,
-			relativenumber = false,
-			wrap = false,
-			signcolumn = "no",
-		},
-	})
-
-	vim.bo[win.buf].modifiable = true
-
-	vim.api.nvim_buf_set_lines(
-		win.buf,
-		0,
-		-1,
-		false,
-		vim.split(output, "\n", {
-			plain = true,
-		})
-	)
-
-	vim.bo[win.buf].modifiable = false
-
-	vim.keymap.set("n", "q", function()
-		win:close()
-
-		if vim.api.nvim_win_is_valid(parent) then
-			vim.api.nvim_set_current_win(parent)
-		end
-	end, {
-		buffer = win.buf,
-		desc = "Back to source profile",
-	})
+    return require("core.ui").raw({
+        title = " Raw Source Profile ",  width = 0.95,
+        lines = vim.split(output, "\n", { plain = true }),
+        return_to = parent,
+    })
 end
-
 -- Rendering
 
-local function highlight_source(buf, ranges)
-	if #ranges == 0 then
-		return
-	end
-
-	local source = {}
-
-	for i, range in ipairs(ranges) do
-		source[i] = range.source
-	end
-
-	local ok, parser = pcall(
-		vim.treesitter.get_string_parser,
-		table.concat(source, "\n"),
-		"go"
-	)
-
-	if not ok then
-		return
-	end
-
-	local query = vim.treesitter.query.get(
-		"go",
-		"highlights"
-	)
-
-	if not query then
-		return
-	end
-
-	local trees = parser:parse()
-
-	if not trees or not trees[1] then
-		return
-	end
-
-	local root = trees[1]:root()
-
-	for id, node in query:iter_captures(
-		root,
-		table.concat(source, "\n"),
-		0,
-		-1
-	) do
-		local sr, sc, er, ec = node:range()
-
-		local group = "@"
-			.. query.captures[id]
-			.. ".go"
-
-		for i = sr, math.min(er, #ranges - 1) do
-			local range = ranges[i + 1]
-
-			local start_col = i == sr and sc or 0
-			local end_col = i == er
-				and ec
-				or #range.source
-
-			if end_col > start_col then
-				vim.api.nvim_buf_set_extmark(
-					buf,
-					ns,
-					range.row,
-					range.start_col + start_col,
-					{
-						end_col = range.start_col
-							+ end_col,
-						hl_group = group,
-						priority = 110,
-					}
-				)
-			end
-		end
-	end
-end
-
-local function render(win, context, item, routines)
-	local lines = {}
-	local highlights = {}
-	local line_map = {}
-	local heatmap = {}
-	local source_ranges = {}
-
-	local padding = "  "
-	local width = vim.api.nvim_win_get_width(win.win) - 4
-
-	local function highlight(row, start_col, end_col, group)
-		table.insert(highlights, {
-			row = row,
-			start_col = start_col,
-			end_col = end_col,
-			group = group,
-		})
-	end
-
-	local function add(text, group)
-		local line = padding .. (text or "")
-
-		table.insert(lines, line)
-
-		if group then
-			highlight(
-				#lines - 1,
-				#padding,
-				#line,
-				group
-			)
-		end
-	end
-
-	local function separator()
-		add(
-			string.rep("─", math.max(1, width)),
-			"PprofSourceBorder"
-		)
-	end
-
-	add()
-	add("Function  : " .. item.name)
-	add("Benchmark : " .. context.benchmark)
-	add("Metric    : " .. context.kind.sample)
-	add("Self      : " .. item.flat)
-	add("Total     : " .. item.cumulative)
-	add()
-	separator()
-
-	for _, routine in ipairs(routines) do
-		add()
-		add(routine.name, "PprofSourceTitle")
-		add(routine.file, "PprofSourceHeader")
-		add()
-		separator()
-
-		add(
-			string.format(
-				"%12s  %12s  %6s  %s",
-				"Self",
-				"Total",
-				"Line",
-				"Source"
-			),
-			"PprofSourceHeader"
-		)
-
-		separator()
-
-		local total = parse_value(
-			routine.cumulative or item.cumulative
-		)
-
-		for _, row in ipairs(routine.rows) do
-			local flat = string.format(
-				"%12s",
-				row.flat
-			)
-
-			local cumulative = string.format(
-				"%12s",
-				row.cumulative
-			)
-
-			local number = string.format(
-				"%6d",
-				row.number
-			)
-
-			local text = flat
-				.. "  "
-				.. cumulative
-				.. "  "
-				.. number
-				.. "  "
-				.. row.source
-
-			add(text)
-
-			local heat = heat_highlight(
-				row.cumulative,
-				total
-			)
-
-			if heat then
-				table.insert(heatmap, {
-					row = #lines - 1,
-					group = heat,
-				})
-			end
-
-			table.insert(source_ranges, {
-				row = #lines - 1,
-				start_col = #padding
-					+ #flat
-					+ #cumulative
-					+ #number
-					+ 6,
-				end_col = #lines[#lines],
-				source = row.source,
-			})
-
-			local start = #padding
-			highlight(
-				#lines - 1,
-				start,
-				start + #flat,
-				value_highlight(row.flat, total)
-			)
-
-			start = start + #flat + 2
-
-			highlight(
-				#lines - 1,
-				start,
-				start + #cumulative,
-				value_highlight(row.cumulative, total)
-			)
-
-			start = start + #cumulative + 2
-
-			highlight(
-				#lines - 1,
-				start,
-				start + #number,
-				"PprofSourceLine"
-			)
-
-			line_map[#lines] = {
-				file = routine.file,
-				number = row.number,
-			}
-		end
-
-		separator()
-	end
-
-	add()
-	add("COLOR DESCRIPTION", "PprofSourceTitle")
-	add()
-	add("Low: <10%", "PprofSourceLow")
-	add("Medium: 10-30%", "PprofSourceMedium")
-	add("High: >=30%", "PprofSourceHigh")
-	add()
-	add(
-		"Percentages are relative to the routine's total.",
-		"PprofSourceHeader"
-	)
-	add()
-	separator()
-	add()
-	add(
-		"Enter: Go to source    "
-		.. "r: Raw output    "
-		.. "q: Back",
-		"PprofSourceHeader"
-	)
-	add()
-
-	vim.bo[win.buf].modifiable = true
-
-	vim.api.nvim_buf_clear_namespace(
-		win.buf, ns, 0, -1
-	)
-
-	vim.api.nvim_buf_set_lines(
-		win.buf, 0, -1, false, lines
-	)
-
-	for _, hl in ipairs(highlights) do
-		vim.api.nvim_buf_set_extmark(
-			win.buf,
-			ns,
-			hl.row,
-			hl.start_col,
-			{
-				end_col = hl.end_col,
-				hl_group = hl.group,
-			}
-		)
-	end
-
-	for _, item in ipairs(heatmap) do
-		vim.api.nvim_buf_set_extmark(
-			win.buf,
-			ns,
-			item.row,
-			0,
-			{
-				end_row = item.row + 1,
-				end_col = 0,
-				hl_group = item.group,
-				hl_eol = true,
-				hl_mode = "combine",
-				priority = 200,
-			}
-		)
-	end
-
-	vim.bo[win.buf].modifiable = false
-
-	return line_map, source_ranges
-end
-
--- Window
-local function jump_to_source(location, context)
-	local file = location.file
-
-	if vim.fn.filereadable(file) ~= 1 then
-		file = vim.fs.joinpath(
-			context.cwd,
-			file
-		)
-	end
-
-	if vim.fn.filereadable(file) ~= 1 then
-		notify(
-			"Source file not found:\n" .. file,
-			vim.log.levels.ERROR
-		)
-
-		return
-	end
-
-	local target = nil
-
-	for _, winid in ipairs(
-		vim.api.nvim_tabpage_list_wins(0)
-	) do
-		local config =
-			vim.api.nvim_win_get_config(winid)
-
-		local buf =
-			vim.api.nvim_win_get_buf(winid)
-
-		if config.relative == ""
-			and vim.bo[buf].buftype == ""
-			and vim.bo[buf].filetype == "go"
-		then
-			target = winid
-			break
-		end
-	end
-
-	if not target then
-		notify(
-			"Editor window not found",
-			vim.log.levels.WARN
-		)
-
-		return
-	end
-
-	vim.api.nvim_set_current_win(target)
-
-	vim.cmd.edit(vim.fn.fnameescape(file))
-
-	local count = vim.api.nvim_buf_line_count(0)
-
-	vim.api.nvim_win_set_cursor(target, {
-		math.min(location.number, count),
-		0,
-	})
-
-	vim.cmd("normal! zz")
-	return target
-end
-
-local function show(context, item, output, parent)
-	setup_highlights()
-
-	local routines = parse(output)
-
-	if #routines == 0 then
-		notify(
-			"Cannot parse function source",
-			vim.log.levels.WARN
-		)
-
-		show_raw(output, parent)
-		return
-	end
-
-	local win = Snacks.win({
-		position = "float",
-		width = 0.95,
-		height = 0.9,
-		border = "rounded",
-		title = " Source Profile ",
-		title_pos = "center",
-		wo = {
-			number = false,
-			relativenumber = false,
-			wrap = false,
-			cursorline = false,
-			signcolumn = "no",
-			foldcolumn = "0",
-			sidescrolloff = 0,
-		},
-	})
-
-	local line_map, source_ranges = render(win, context, item, routines)
-	highlight_source(win.buf, source_ranges)
-
-	vim.keymap.set("n", "<CR>", function()
-		local cursor = vim.api.nvim_win_get_cursor(
-			win.win
-		)
-
-		local location = line_map[cursor[1]]
-
-		if not location then
-			return
-		end
-
-		local target = jump_to_source(
-			location,
-			context
-		)
-
-		if not target then
-			return
-		end
-
-		last_profile = {
-			context = vim.deepcopy(context),
-			item = vim.deepcopy(item),
-			output = output,
-			cursor = cursor,
-		}
-
-		-- Close source profile
-		win:close()
-
-		-- Close main profile
-		if vim.api.nvim_win_is_valid(parent) then
-			vim.api.nvim_win_close(parent, true)
-		end
-
-		-- Restore editor focus
-		if vim.api.nvim_win_is_valid(target) then
-			vim.api.nvim_set_current_win(target)
-		end
-	end, {
-		buffer = win.buf,
-		desc = "Jump to source line",
-	})
-
-	vim.keymap.set("n", "r", function()
-		show_raw(output, win.win)
-	end, {
-		buffer = win.buf,
-		desc = "Show raw source output",
-	})
-
-	vim.keymap.set("n", "q", function()
-		win:close()
-
-		if vim.api.nvim_win_is_valid(parent) then
-			vim.api.nvim_set_current_win(parent)
-		end
-	end, {
-		buffer = win.buf,
-		desc = "Back to profile",
-	})
-
-	vim.api.nvim_set_current_win(win.win)
-
-	vim.api.nvim_win_set_cursor(
-		win.win, { 1, 0 }
-	)
+local function show(context, item, output, parent, cursor)
+    local routines = parse(output)
+    if #routines == 0 then notify("Cannot parse function source", vim.log.levels.WARN); return show_raw(output, parent) end
+    local function total(group) return parse_value(group.cumulative or item.cumulative) end
+    return require("core.ui").report({
+        title = " Source Profile ", filetype = "go-pprof-source", width = 0.95, highlights = highlights, initial_cursor = cursor, return_to = parent,
+        components = {
+            { type = "lines", padding = "  ", items = { "", "Function  : " .. item.name, "Benchmark : " .. context.benchmark,
+                "Metric    : " .. context.kind.sample, "Self      : " .. item.flat, "Total     : " .. item.cumulative, "" } },
+            { type = "text", text = function(_, screen) return "  " .. string.rep("─", math.max(1, screen.window:size().width - 4)) end, highlight = "PprofSourceBorder" },
+            { type = "source", items = routines, language = "go", border = "PprofSourceBorder",
+                title_color = "PprofSourceTitle", subtitle_color = "PprofSourceHeader",
+                columns = {
+                    { key = "flat", label = "Self", width = 12, color = function(value, _, group) return value_highlight(value, total(group)) end },
+                    { key = "cumulative", label = "Total", width = 12, color = function(value, _, group) return value_highlight(value, total(group)) end },
+                    { key = "number", label = "Line", width = 6, color = "PprofSourceLine" },
+                    { key = "source", label = "Source", syntax = true },
+                },
+                heat = function(row, group) return heat_highlight(row.cumulative, total(group)) end,
+                source = function(location)
+                    local root
+                    if vim.fn.filereadable(location.file) ~= 1 then root = context.cwd end
+                    return { path = location.file, root = root,
+                        row = location.number, editor = "go", reveal = false, close_windows = { parent },
+                        error = "Source file not found:\n" .. location.file,
+                        on_open = function(cursor) last_profile = { context = vim.deepcopy(context), item = vim.deepcopy(item), output = output, cursor = cursor } end }
+                end,
+            },
+            { type = "lines", padding = "  ", items = { "", "COLOR DESCRIPTION", "" }, highlight = "PprofSourceTitle" },
+            { type = "text", text = "  Low: <10%", highlight = "PprofSourceLow" },
+            { type = "text", text = "  Medium: 10-30%", highlight = "PprofSourceMedium" },
+            { type = "text", text = "  High: >=30%", highlight = "PprofSourceHigh" },
+            { type = "lines", padding = "  ", items = { "", "Percentages are relative to the routine's total.", "" }, highlight = "PprofSourceHeader" },
+            { type = "text", text = function(_, screen) return "  " .. string.rep("─", math.max(1, screen.window:size().width - 4)) end, highlight = "PprofSourceBorder" },
+            { type = "lines", padding = "  ", items = { "", "Enter: Go to source    r: Raw output    q: Back", "" }, highlight = "PprofSourceHeader" },
+        },
+        commands = { r = { run = function(_, _, screen) show_raw(output, screen.window.win) end } },
+
+    })
 end
 
 -- Public API
@@ -721,33 +233,10 @@ function M.open(context, item, parent)
 		context.profile,
 	}
 
-	vim.system(args, {
-		cwd = context.cwd,
-		text = true,
-	}, function(result)
-		vim.schedule(function()
-			if result.code ~= 0 then
-				notify(
-					"Source analysis failed:\n"
-					.. (result.stderr or ""),
-					vim.log.levels.ERROR
-				)
-
-				return
-			end
-
-			if not vim.api.nvim_win_is_valid(parent) then
-				return
-			end
-
-			show(
-				context,
-				item,
-				result.stdout or "",
-				parent
-			)
-		end)
-	end)
+    return require("core.ui").process({
+        command = args, cwd = context.cwd, parent = parent, title = "Pprof Source", error = "Source analysis failed:",
+        complete = function(output) show(context, item, output, parent) end,
+    })
 end
 
 function M.back()
@@ -762,17 +251,7 @@ function M.back()
 
     local saved = last_profile
 
-    show(
-        saved.context,
-        saved.item,
-        saved.output,
-        nil
-    )
-
-    vim.api.nvim_win_set_cursor(
-        0,
-        saved.cursor
-    )
+    return show(saved.context, saved.item, saved.output, nil, saved.cursor)
 end
 
 return M

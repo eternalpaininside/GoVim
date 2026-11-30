@@ -50,6 +50,7 @@ local function get_id(component, row)
 
 	assert(id ~= nil, "Table row requires an id")
 
+	if component.qualified_ids == false then return tostring(id) end
 	return component.id .. ":" .. tostring(id)
 end
 
@@ -316,6 +317,9 @@ local function render_header(
 		}
 	end
 
+	columns[1].name = "  " .. columns[1].name
+	columns[1].width = columns[1].width + 2
+
 	ui.table_header(document, columns)
 end
 
@@ -323,14 +327,16 @@ local function render_row(
 	document, component, screen, state, row, widths
 )
 	local id = get_id(component, row)
-	local segments = {}
+	local segments = { { "  " } }
+    local expanded = state.expanded[id]
+    if component.is_expanded then expanded = component.is_expanded(row, screen) end
 
 	for index, column in ipairs(component.columns) do
 		local value = get_value(row, column)
 		local text = format_value(value, row, column)
 
 		if index == 1 and component.expandable then
-			text = (state.expanded[id] and "▾ " or "▸ ")
+			text = (expanded and "▾ " or "▸ ")
 				.. text
 		end
 
@@ -354,13 +360,21 @@ local function render_row(
 
 			screen:render()
 		elseif component.on_select then
-			component.on_select(row, screen)
+			if type(component.on_select) == "table" then
+                screen:command(vim.tbl_extend("force", { raw = true }, component.on_select))
+            else component.on_select(row, screen) end
 		end
 	end
 
+    if component.row_actions then action = component.row_actions(row, screen) end
 	ui.segments(document, segments, action, id)
+    document.rows, document.row_tables = document.rows or {}, document.row_tables or {}
+    local line = #document.lines
+    document.rows[line], document.row_tables[line] = row, component
 
-	if state.expanded[id] and component.render_details then
+	if expanded and component.details then
+        require("core.ui.renderer").render(document, component.details(row, screen.state, screen), screen)
+    elseif expanded and component.render_details then
 		component.render_details(
 			document,
 			row,
@@ -369,7 +383,8 @@ local function render_row(
 	end
 end
 
-local function selected_row(screen, component)
+function M.selected_row(screen, component)
+    component = M.resolve(component, screen)
 	local id = screen:selected_id()
 
 	if not id then
@@ -508,6 +523,7 @@ function M.bind(component, screen)
 					return mode.label
 						.. (
 							mode.value == state.sort
+                            and (mode.descending == nil or mode.descending == state.descending)
 							and " (active)"
 							or ""
 						)
@@ -575,12 +591,14 @@ function M.bind(component, screen)
 
 	if component.on_select or component.on_open then
 		screen:map(keys.open or "o", function()
-			local row = selected_row(screen, component)
+			local row = M.selected_row(screen, component)
 
 			if component.on_open then
 				component.on_open(row, screen)
 			elseif row then
-				component.on_select(row, screen)
+				if type(component.on_select) == "table" then
+                screen:command(vim.tbl_extend("force", { raw = true }, component.on_select))
+            else component.on_select(row, screen) end
 			end
 		end)
 	end
@@ -598,7 +616,7 @@ function M.bind(component, screen)
 	end
 end
 
-function M.render(document, component, screen)
+function M.resolve(component, screen)
 	local resolved = vim.tbl_extend("force", {}, component)
 
 	resolved.columns = {}
@@ -615,7 +633,11 @@ function M.render(document, component, screen)
 		end
 	end
 
-	component = resolved
+	return resolved
+end
+
+function M.render(document, component, screen)
+	component = M.resolve(component, screen)
 
 	assert(type(component.columns) == "table")
 	assert(#component.columns > 0)
@@ -633,6 +655,7 @@ function M.render(document, component, screen)
 		)
 	end
 
+	if component.controls ~= false then
 	ui.segments(document, {
 		{ "  Rows: ",      "muted" },
 		{ tostring(#rows), "cyan" },
@@ -670,10 +693,11 @@ function M.render(document, component, screen)
 		})
 	end
 
-	ui.add(document, "")
+	end
+	if component.spacing ~= false then ui.add(document, "") end
 	local widths = calculate_widths(
 		component.columns,
-		document.width
+		document.width - 2
 	)
 
 	if not widths then
@@ -698,7 +722,7 @@ function M.render(document, component, screen)
 		ui.add(document, "  No matching rows", "muted")
 	end
 
-	ui.separator(document)
+	if component.separator ~= false then ui.separator(document) end
 end
 
 return M

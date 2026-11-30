@@ -333,7 +333,7 @@ function M.select_mode()
 		{ name = "Both",       value = "both" },
 	}
 
-	vim.ui.select(modes, {
+	require("core.ui").select({ items = modes, options = {
 		prompt = "Coverage display mode",
 
 		format_item = function(item)
@@ -342,11 +342,11 @@ function M.select_mode()
 			return item.name
 				.. (active and " (active)" or "")
 		end,
-	}, function(item)
+	}, on_select = function(item)
 		if item then
 			M.set_mode(item.value)
 		end
-	end)
+	end })
 end
 
 function M.setup()

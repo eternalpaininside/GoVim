@@ -188,31 +188,7 @@ function M.tab_bar(document, active)
 	})
 end
 
-function M.metric(document, label, value, color)
-	label = tostring(label)
-	value = tostring(value)
-
-	local value_width = math.min(
-		M.width(value),
-		math.max(1, document.width - 4)
-	)
-
-	local label_width = math.max(
-		0,
-		document.width - value_width - 4
-	)
-
-	M.segments(document, {
-		{ "  " },
-		{ M.fit(label, label_width), "text" },
-		{ "  " },
-		{
-			M.fit(value, value_width, true),
-			color or "text",
-		},
-	})
-end
-
+M.metric = base.metric
 function M.distribution(document, kinds)
 	kinds = kinds or {}
 
@@ -293,79 +269,7 @@ function M.density_bar(document, label, value)
 	})
 end
 
-function M.columns(document, definitions)
-	local columns = {}
-	local available = document.width - 2
-
-	available = available
-		- math.max(0, #definitions - 1) * 2
-
-	if available < #definitions then
-		return nil
-	end
-
-	local remaining = available
-	local flexible = {}
-
-	for index, definition in ipairs(definitions) do
-		local column = vim.deepcopy(definition)
-
-		columns[index] = column
-
-		if column.width then
-			column.width = math.max(
-				1,
-				column.width
-			)
-
-			remaining = remaining - column.width
-		else
-			table.insert(flexible, index)
-		end
-	end
-
-	-- Уменьшаем фиксированные столбцы,
-	-- если окно слишком узкое.
-	while remaining < #flexible do
-		local widest
-
-		for _, column in ipairs(columns) do
-			if column.width
-				and column.width > 1
-				and (
-					not widest
-					or column.width > widest.width
-				) then
-				widest = column
-			end
-		end
-
-		if not widest then
-			break
-		end
-
-		widest.width = widest.width - 1
-		remaining = remaining + 1
-	end
-
-	if #flexible > 0 then
-		local width = math.floor(
-			remaining / #flexible
-		)
-
-		local extra = remaining % #flexible
-
-		for position, index in ipairs(flexible) do
-			columns[index].width = math.max(
-				1,
-				width + (position <= extra and 1 or 0)
-			)
-		end
-	end
-
-	return columns
-end
-
+M.columns = base.columns
 function M.window(title, filetype)
 	return base.window(
 		title or " Duplicate Detection ",
