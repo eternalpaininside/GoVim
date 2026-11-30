@@ -6,4 +6,10 @@ local M = {}
 M.open = screen.open
 M.register = renderer.register
 
+function M.application(options)
+	return require(
+		"core.ui_v2.application"
+	).open(options)
+end
+
 return M

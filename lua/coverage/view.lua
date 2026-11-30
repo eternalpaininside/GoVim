@@ -4,6 +4,38 @@ local config = require("coverage.config").statistics
 
 local M = {}
 
+local function hierarchy(root)
+    return {
+        node = root,
+        stack = {},
+    }
+end
+
+local function descend(tree, node, screen)
+    tree.stack[#tree.stack + 1] = {
+        node = tree.node,
+        view = screen:save_view(),
+    }
+
+    tree.node = node
+
+    screen:render()
+    screen:select_first()
+end
+
+local function ascend(tree, screen)
+    local previous = table.remove(tree.stack)
+
+    if not previous then
+        return
+    end
+
+    tree.node = previous.node
+
+    screen:render()
+    screen:restore_view(previous.view)
+end
+
 local sort_modes = {
 	{ label = "Name",                 value = "name" },
 	{ label = "Coverage ascending",   value = "coverage_asc" },

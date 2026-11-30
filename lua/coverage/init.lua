@@ -428,7 +428,7 @@ function M.restore_latest()
 	show_summary(result)
 end
 
-function M.open_history_entry(entry)
+function M.load_history_entry(entry)
 	local report, err = history.load_statistics(
 		entry
 	)
@@ -487,7 +487,15 @@ function M.open_history_entry(entry)
 		end
 	end
 
-	require("coverage.view").open(report)
+	return report
+end
+
+function M.open_history_entry(entry)
+	local report = M.load_history_report(entry)
+
+	if report then
+		return require("coverage.view").open(report)
+	end
 end
 
 function M.open_history()
@@ -655,8 +663,10 @@ function M.save_snapshot()
 	end)
 end
 
-function M.compare()
-	local entries = M.get_history()
+function M.select_comparison(callback, root)
+	local entries = root
+		and history.list(root)
+		or M.get_history()
 
 	if #entries < 2 then
 		notify(
@@ -756,82 +766,88 @@ function M.compare()
 				return
 			end
 
-			require("coverage.comparison_view").open(result)
+			callback(result)
 		end)
 	end)
 end
 
+function M.compare()
+	M.select_comparison(function(result)
+		require("coverage.view").open_comparison(result)
+	end)
+end
+
 function M.auto_restore(root)
-    if not config.history.auto_restore then
-        return false
-    end
+	if not config.history.auto_restore then
+		return false
+	end
 
-    root = root or get_root()
+	root = root or get_root()
 
-    if not root then
-        return false
-    end
+	if not root then
+		return false
+	end
 
-    if state.restored[root] then
-        return false
-    end
+	if state.restored[root] then
+		return false
+	end
 
-    state.restored[root] = true
+	state.restored[root] = true
 
-    if state.projects[root] or state.running[root] then
-        return false
-    end
+	if state.projects[root] or state.running[root] then
+		return false
+	end
 
-    local entry = history.latest(
-        root,
-        "project"
-    )
+	local entry = history.latest(
+		root,
+		"project"
+	)
 
-    if not entry then
-        return false
-    end
+	if not entry then
+		return false
+	end
 
-    local result, err = history.load(entry)
+	local result, err = history.load(entry)
 
-    if not result then
-        notify(
-            "Cannot restore coverage:\n"
-                .. tostring(err),
-            vim.log.levels.WARN
-        )
+	if not result then
+		notify(
+			"Cannot restore coverage:\n"
+			.. tostring(err),
+			vim.log.levels.WARN
+		)
 
-        return false
-    end
+		return false
+	end
 
-    state.projects[root] = result
+	state.projects[root] = result
 
-    highlight.refresh()
+	highlight.refresh()
 
-    return true
+	return true
 end
 
 config.subscribe(function(section, key)
-    if section ~= nil
-        and section ~= "history" then
-        return
-    end
+	if section ~= nil
+		and section ~= "history" then
+		return
+	end
 
-    if section == "history"
-        and key ~= "auto_restore" then
-        return
-    end
+	if section == "history"
+		and key ~= "auto_restore" then
+		return
+	end
 
-    if not config.history.auto_restore then
-        return
-    end
+	if not config.history.auto_restore then
+		return
+	end
 
-    local root = get_root()
+	local root = get_root()
 
-    if not root then
-        return
-    end
+	if not root then
+		return
+	end
 
-    M.auto_restore(root)
+	M.auto_restore(root)
 end)
 
 return M
