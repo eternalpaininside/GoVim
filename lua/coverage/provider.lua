@@ -11,15 +11,14 @@ function M.identity(node)
 end
 
 function M.children(node)
-	local keys = {
-		project = "packages",
-		package = "files",
-		file = "functions",
-	}
+	if type(node) ~= "table" then
+		return {}
+	end
 
-	local key = keys[node.kind]
-
-	return key and node[key] or {}
+	return node.packages
+		or node.files
+		or node.functions
+		or {}
 end
 
 function M.report(root, initial)
@@ -29,8 +28,12 @@ function M.report(root, initial)
 				or require("coverage").get_statistics(root)
 		end,
 		can_enter = function(node)
-			return node.kind == "packages"
-				or node.kind == "file"
+			return type(node) == "table"
+				and (
+					type(node.packages) == "table"
+					or type(node.files) == "table"
+					or type(node.functions) == "table"
+				)
 		end,
 
 		children = M.children,
