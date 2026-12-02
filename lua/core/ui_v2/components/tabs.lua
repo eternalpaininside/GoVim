@@ -1,5 +1,7 @@
 local M = {}
 
+local navigation = require("core.ui_v2.navigation")
+
 local function resolve(value, screen)
 	if type(value) == "function" then
 		return value(screen.state, screen)

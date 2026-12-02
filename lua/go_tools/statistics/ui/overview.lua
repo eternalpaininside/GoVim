@@ -410,6 +410,10 @@ function M.tab(result, callbacks)
 
 		data = {
 			load = function()
+				if type(result) == "function" then
+					return result()
+				end
+
 				return result
 			end,
 		},
@@ -418,8 +422,10 @@ function M.tab(result, callbacks)
 			return M.components(context, callbacks)
 		end,
 
-		footer = "j/k Move | Enter Open"
-			.. " | gg Top | G Bottom | q Close",
+		footer = "Tab Switch | Enter Open | S Save"
+			.. " | n Rename | D Delete | c Compare"
+			.. " | s Sort | d Direction | f Filter"
+			.. " | r Refresh | q Close",
 	}
 end
 

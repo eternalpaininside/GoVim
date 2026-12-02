@@ -8,6 +8,7 @@ local history_tab = require("go_tools.statistics.ui.history_tab")
 local comparison = require("go_tools.statistics.ui.comparison")
 local settings = require("go_tools.statistics.ui.config")
 local config = require("go_tools.statistics.config")
+local tree = require("go_tools.statistics.ui.tree")
 
 local function jump(path, row, col, context)
 	local absolute = vim.fs.joinpath(
@@ -54,7 +55,8 @@ local function jump(path, row, col, context)
 	})
 end
 
-function M.open(result)
+function M.open(result, options)
+	options = options or {}
 	if not result then
 		vim.notify(
 			"No project statistics available",
@@ -65,6 +67,9 @@ function M.open(result)
 
 
 	local session = {}
+	local function current_result()
+		return result
+	end
 
 	local callbacks = {
 		jump = jump,
@@ -92,13 +97,23 @@ function M.open(result)
 
 			context.application:close()
 
-			if vim.api.nvim_win_is_valid(context.source_win) then
-				vim.api.nvim_set_current_win(
-					context.source_win
-				)
-			end
+			result = snapshot
 
-			M.open(snapshot)
+			local application = context.application
+
+			application:replace_data("overview", result)
+
+			application:replace_data(
+				"packages",
+				tree.build(result, "packages")
+			)
+
+			application:replace_data(
+				"files",
+				tree.build(result, "files")
+			)
+
+			application:switch("overview")
 		end,
 	}
 
@@ -109,40 +124,123 @@ function M.open(result)
 		width = 0.95,
 		height = 0.90,
 
-		active = (config.get().default_tab or "Overview"):lower(),
-
+		active = options.active
+			or (config.get().default_tab or "Overview"):lower(),
 		context = {
 			root = result.root,
 			source_win = vim.api.nvim_get_current_win(),
 		},
 
 		actions = {
+			r = {
+				async = true,
+
+				handler = function(_, context, done)
+					if not options.refresh then
+						done(false)
+						return
+					end
+
+					options.refresh(result.root, function(data)
+						local application = context.application
+
+						if not data or not application:valid() then
+							done(false)
+							return
+						end
+
+						result = data
+
+						application:replace_data(
+							"overview",
+							result
+						)
+
+						application:replace_data(
+							"packages",
+							tree.build(result, "packages")
+						)
+
+						application:replace_data(
+							"files",
+							tree.build(result, "files")
+						)
+
+						application:refresh("history")
+
+						done(true)
+					end)
+				end,
+			},
+
+			S = {
+				async = true,
+
+				handler = function(_, context, done)
+					vim.ui.input({
+						prompt = "Snapshot name: ",
+					}, function(name)
+						if name == nil
+							or not context.application:valid() then
+							done(false)
+							return
+						end
+
+						name = vim.trim(name)
+
+						local ok, err = history.save(
+							result,
+							name ~= "" and name or nil
+						)
+
+						if ok then
+							context.application:refresh("history")
+
+							vim.notify(
+								"Statistics snapshot saved"
+							)
+						end
+
+						done(ok, err)
+					end)
+				end,
+			},
+
+			e = {
+				handler = function()
+					if options.export then
+						options.export(result)
+					end
+				end,
+			},
+
 			C = {
-				handler = function ()
+				handler = function()
 					settings.open()
-				end
+				end,
 			},
 		},
 
+
 		tabs = {
-			overview.tab(result, callbacks),
+			overview.tab(current_result, callbacks),
 
 			browser.tab(
-				result,
+				current_result,
 				"packages",
 				"Packages",
 				callbacks
 			),
 
 			browser.tab(
-				result,
+				current_result,
 				"files",
 				"Files",
 				callbacks
 			),
 
 			comparison.tab(result, session),
-			history_tab.tab(result, callbacks),
+			history_tab.tab(current_result, callbacks),
 		},
 	})
 end

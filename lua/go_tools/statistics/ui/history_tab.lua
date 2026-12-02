@@ -259,6 +259,13 @@ end
 
 function M.tab(result, callbacks)
 	callbacks = callbacks or {}
+	local function current_result()
+		if type(result) == "function" then
+			return result()
+		end
+
+		return result
+	end
 
 	return {
 		id = "history",
@@ -267,7 +274,7 @@ function M.tab(result, callbacks)
 
 		data = {
 			load = function()
-				return history.list(result.root)
+				return history.list(current_result().root)
 			end,
 
 			identity = "id",
@@ -277,10 +284,9 @@ function M.tab(result, callbacks)
 			return components(context, callbacks)
 		end,
 
-		footer = "Tab Switch | Enter Open | a Save"
-			.. " | n Rename | D Delete | c Compare"
-			.. " | s Sort | d Direction | f Filter"
-			.. " | r Refresh | q Close",
+		footer = "Tab Switch | Enter Expand/Open"
+			.. " | o Source | s Sort | d Direction"
+			.. " | f Filter | F Reset | q Close",
 
 		actions = {
 			a = {

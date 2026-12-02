@@ -343,68 +343,6 @@ local function get_result(root, callback)
 	analyze(root, callback)
 end
 
-local function snapshot_label(entry)
-	return string.format(
-		"%s | %s | %d LOC",
-		os.date("%Y-%m-%d %H:%M:%S", entry.timestamp),
-		entry.name or "Snapshot",
-		entry.totals.code
-	)
-end
-
-local function compare(root)
-	local snapshots = history.list(root)
-
-	if #snapshots < 2 then
-		notify(
-			"At least two snapshots are required",
-			vim.log.levels.WARN
-		)
-		return
-	end
-
-	vim.ui.select(snapshots, {
-		prompt = "Select baseline snapshot",
-		format_item = snapshot_label,
-	}, function(before)
-		if not before then
-			return
-		end
-
-		local candidates = {}
-
-		for _, entry in ipairs(snapshots) do
-			if entry.id ~= before.id then
-				table.insert(candidates, entry)
-			end
-		end
-
-		vim.ui.select(candidates, {
-			prompt = "Select comparison snapshot",
-			format_item = snapshot_label,
-		}, function(after)
-			if not after then
-				return
-			end
-
-			local old, old_error = history.load(before)
-			local new, new_error = history.load(after)
-
-			if not old or not new then
-				notify(
-					old_error or new_error,
-					vim.log.levels.ERROR
-				)
-				return
-			end
-
-			require(
-				"go_tools.statistics.comparison_view"
-			).open(old, new)
-		end)
-	end)
-end
-
 local function save(result, callback)
 	vim.ui.input({
 		prompt = "Snapshot name: ",
@@ -497,96 +435,64 @@ local function export(result)
 end
 
 local function open_view(result, tab)
-	require("go_tools.statistics.view").open(
-		result,
-		{
-			refresh = analyze,
-			save = save,
-			compare = compare,
-			export = export,
-			configure = M.configure,
-		},
-		tab
-	)
+	return require(
+		"go_tools.statistics.ui.application"
+	).open(result, {
+		active = tab,
+		refresh = analyze,
+		export = export,
+	})
+end
+
+local function open_tab(tab, callback)
+	local root = get_root()
+
+	if not root then
+		return
+	end
+
+	get_result(root, function(result)
+		if not result then
+			return
+		end
+
+		local application = open_view(result, tab)
+
+		if callback and application then
+			callback(application)
+		end
+	end)
 end
 
 function M.open()
-	local root = get_root()
-
-	if root then
-		get_result(root, function(result)
-			if result then
-				open_view(result)
-			end
-		end)
-	end
+	open_tab()
 end
 
 function M.refresh()
 	local root = get_root()
 
-	if root then
-		analyze(root, function(result)
-			if result then
-				open_view(result)
-			end
-		end)
+	if not root then
+		return
 	end
+
+	analyze(root, function(result)
+		if result then
+			open_view(result)
+		end
+	end)
 end
 
 function M.open_history()
-	local root = get_root()
-
-	if root then
-		get_result(root, function(result)
-			if result then
-				open_view(result, "History")
-			end
-		end)
-	end
+	open_tab("history")
 end
 
 function M.compare()
-	local root = get_root()
-
-	if root then
-		compare(root)
-	end
+	open_tab("comparison", function(application)
+		application:dispatch("c")
+	end)
 end
 
 function M.save_snapshot()
-	local root = get_root()
-
-	if root then
-		get_result(root, function(result)
-			if result then
-				save(result)
-			end
-		end)
-	end
-end
-
-function M.export()
-	local root = get_root()
-
-	if root then
-		get_result(root, function(result)
-			if result then
-				export(result)
-			end
-		end)
-	end
-end
-
-function M.configure()
-	require("go_tools.statistics.ui.config").open()
-end
-
-function M.clear_cache()
-	scanner.clear()
-end
-
-function M.open_v2()
 	local root = get_root()
 
 	if not root then
@@ -595,11 +501,33 @@ function M.open_v2()
 
 	get_result(root, function(result)
 		if result then
-			require(
-				"go_tools.statistics.ui.application"
-			).open(result)
+			save(result)
 		end
 	end)
+end
+
+function M.export()
+	local root = get_root()
+
+	if not root then
+		return
+	end
+
+	get_result(root, function(result)
+		if result then
+			export(result)
+		end
+	end)
+end
+
+function M.configure()
+	return require(
+		"go_tools.statistics.ui.config"
+	).open()
+end
+
+function M.clear_cache()
+	scanner.clear()
 end
 
 return M

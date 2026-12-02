@@ -209,7 +209,7 @@ function M.tab(result, id, label, callbacks)
 		id = id,
 		label = label,
 		navigation = "selectable",
- 
+
 		data = tree.provider(result, id),
 
 		components = function(context)
@@ -220,10 +220,9 @@ function M.tab(result, id, label, callbacks)
 			)
 		end,
 
-		footer = "Tab Switch | Enter Expand/Open"
-			.. " | o Source | s Sort | d Direction"
-			.. " | f Filter | F Reset | q Close",
-
+		footer = "Tab Switch | Enter Open"
+			.. " | r Refresh | S Save"
+			.. " | e Export | C Settings | q Close",
 		actions = {
 			o = {
 				target = "selected",

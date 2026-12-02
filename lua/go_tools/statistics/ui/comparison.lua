@@ -358,23 +358,26 @@ function M.tab(result, session)
 		end,
 
 		footer = function()
+			local common = " | r Refresh | S Save"
+				.. " | e Export | C Settings | q Close"
+
 			if not session.data then
-				return "Tab Switch | c Compare | q Close"
+				return "Tab Switch | c Compare" .. common
 			end
 
 			if not session.view
 				or session.view == "overview" then
 				return "Tab Switch | c Compare | v View"
 					.. " | w Swap | s Sort | f Filter"
-					.. " | q Close"
+					.. common
 			end
 
 			return "Tab Switch | v View | m Metric"
 				.. " | Enter Expand | o Source"
 				.. " | s Sort | f Filter"
-				.. " | c Compare | w Swap | q Close"
+				.. " | c Compare | w Swap"
+				.. common
 		end,
-
 		actions = vim.tbl_extend(
 			"force",
 			details.actions(session),
