@@ -2,11 +2,10 @@ local M = {}
 
 local config = require("go_tools.benchmark.config")
 
-local last_result_path =
-	vim.fn.stdpath("data") .. "/benchmarks/last.txt"
-
 function M.get_last_result()
-	return last_result_path
+	return require(
+		"go_tools.benchmark.runner"
+	).get_last_result()
 end
 
 local function notify(message)
@@ -72,7 +71,6 @@ local function get_benchmark_name(node, buf)
 end
 
 local function run(pattern)
-	local config = config.load()
 	local buf = vim.api.nvim_get_current_buf()
 	local file = vim.api.nvim_buf_get_name(buf)
 
@@ -82,82 +80,11 @@ local function run(pattern)
 
 	vim.cmd("silent update")
 
-	local args = {
-		"go",
-		"test",
-		"-v",
-		"-run=^$",
-		"-bench=" .. pattern,
-		"-benchtime=" .. config.benchtime,
-		"-count=" .. tostring(config.count),
-	}
-
-	if config.benchmem then
-		table.insert(args, "-benchmem")
-	end
-
-	if config.cpu ~= "" then
-		table.insert(args, "-cpu=" .. config.cpu)
-	end
-
-	table.insert(args, ".")
-
-	vim.fn.mkdir(vim.fs.dirname(last_result_path), "p")
-
-	local command = {}
-
-	for _, arg in ipairs(args) do
-		table.insert(command, vim.fn.shellescape(arg))
-	end
-
-	local script = table.concat({
-		"set -o pipefail",
-
-		"result=" .. vim.fn.shellescape(last_result_path),
-
-		'tmp=$(mktemp "${result}.XXXXXX") || exit 1',
-
-		[[trap 'rm -f "$tmp"' EXIT]],
-
-		"printf '\\033[1;34mRunning Go benchmarks...\\033[0m\\n\\n'",
-
-		"printf '%s\\n\\n' " ..
-		vim.fn.shellescape(table.concat(args, " ")),
-
-		table.concat(command, " ") .. ' 2>&1 | tee "$tmp"',
-
-		"status=$?",
-
-		'if [ "$status" -eq 0 ] && grep -q "^Benchmark.*ns/op" "$tmp"; then',
-
-		'    mv "$tmp" "$result"',
-
-		"    printf '\\n\\033[1;32mBenchmark results available for saving.\\033[0m\\n'",
-
-		"else",
-
-		"    printf '\\n\\033[1;31mNo new benchmark results saved.\\033[0m\\n'",
-
-		"fi",
-
-		'exit "$status"',
-	}, "\n")
-
-	Snacks.terminal.open({
-		"/bin/bash",
-		"-c",
-		script,
-	}, {
+	return require(
+		"go_tools.benchmark.ui.application"
+	).open({
+		pattern = pattern,
 		cwd = vim.fs.dirname(file),
-
-		auto_close = false,
-		auto_insert = false,
-		start_insert = false,
-
-		win = {
-			position = "bottom",
-			height = 0.35,
-		},
 	})
 end
 
