@@ -6,6 +6,7 @@ local chart = require("core.ui_v2.components.chart")
 local progress = require("core.ui_v2.components.progress")
 local form = require("core.ui_v2.components.form")
 local settings = require("core.ui_v2.components.settings")
+local sidebar = require("core.ui_v2.components.sidebar")
 
 local M = {}
 
@@ -101,5 +102,6 @@ M.register("distribution", progress.distribution)
 M.register("form", form.render)
 M.register("settings", settings.render)
 M.register("settings_category", settings.category)
+M.register("sidebar", sidebar.render)
 
 return M

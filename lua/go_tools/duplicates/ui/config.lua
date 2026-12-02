@@ -3,6 +3,7 @@ local M = {}
 local config = require("go_tools.duplicates.config")
 local ui = require("core.ui_v2")
 local adapter = require("core.ui_v2.settings.adapter")
+
 local categories = {
 	{
 		id = "detection",

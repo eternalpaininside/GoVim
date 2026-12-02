@@ -13,6 +13,24 @@ local function reveal_header(screen)
 	)
 end
 
+function M.cursor_changed(screen)
+    local row = screen:selected()
+
+    if not row or not row.selectable then
+        return
+    end
+
+    local component = row.component
+
+    if component and component.on_cursor then
+        component.on_cursor(
+            row.data,
+            screen,
+            row
+        )
+    end
+end
+
 function M.move(screen, direction, count)
 	local document = screen.document
 
@@ -55,17 +73,21 @@ function M.move(screen, direction, count)
 
 	if target then
 		screen.window:set_cursor(target, 0)
-	end
 
-	if direction < 0
-		and not target then
-		M.first(screen)
+		M.cursor_changed(screen)
 	end
 end
 
 function M.first(screen)
-	screen.window:set_cursor(1, 0)
+	local document = screen.document
+
+	local target = document
+		and document:first_selectable()
+
+	screen.window:set_cursor(target or 1, 0)
+
 	reveal_header(screen)
+	M.cursor_changed(screen)
 end
 
 function M.last(screen)
@@ -74,6 +96,7 @@ function M.last(screen)
 
 	if rows and rows[#rows] then
 		screen.window:set_cursor(rows[#rows], 0)
+		M.cursor_changed(screen)
 	end
 end
 
@@ -223,14 +246,14 @@ function M.bind(events)
 end
 
 function M.first_selectable(screen)
-    local rows = screen.document
-        and screen.document.selectable
+	local rows = screen.document
+		and screen.document.selectable
 
-    if rows and rows[1] then
-        screen.window:set_cursor(rows[1], 0)
-    else
-        M.first(screen)
-    end
+	if rows and rows[1] then
+		screen.window:set_cursor(rows[1], 0)
+	else
+		M.first(screen)
+	end
 end
 
 return M

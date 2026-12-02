@@ -257,6 +257,10 @@ function M.open(options)
 
 	local ok, err = xpcall(function()
 		self.window = window.open({
+			geometry = options.geometry,
+			focusable = options.focusable,
+			zindex = options.zindex,
+
 			title = options.title or "GoVim",
 			footer = type(options.footer) ~= "function"
 				and options.footer

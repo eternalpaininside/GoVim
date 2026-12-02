@@ -14,6 +14,14 @@ local function resolve_size(value, available)
 end
 
 function M.geometry(options)
+	if type(options.geometry) == "function" then
+		return options.geometry()
+	end
+
+	if type(options.geometry) == "table" then
+		return vim.deepcopy(options.geometry)
+	end
+
     local columns = vim.o.columns
 
     local lines = math.max(
@@ -212,7 +220,7 @@ function M.open(options)
         row = geometry.row,
         col = geometry.col,
 
-        focusable = true,
+        focusable = options.focusable ~= false,
         zindex = options.zindex or 50,
     }
 

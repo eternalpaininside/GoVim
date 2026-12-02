@@ -18,4 +18,10 @@ function M.settings(options)
 	).open(options)
 end
 
+function M.split(options)
+	return require(
+		"core.ui_v2.layout.split"
+	).open(options)
+end
+
 return M
