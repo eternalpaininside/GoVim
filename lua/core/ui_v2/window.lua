@@ -117,6 +117,24 @@ function Window:set_cursor(row, col)
 	)
 end
 
+function Window:set_wrap(enabled)
+	if not self:valid() then
+		return
+	end
+
+	vim.wo[self.win].wrap = enabled
+
+	if enabled then
+		vim.api.nvim_win_call(self.win, function()
+			local view = vim.fn.winsaveview()
+
+			view.leftcol = 0
+
+			vim.fn.winrestview(view)
+		end)
+	end
+end
+
 function Window:map(key, callback)
 	if not self:valid() then
 		return
@@ -359,7 +377,7 @@ function M.open(options)
 	vim.wo[win].relativenumber = false
 	vim.wo[win].signcolumn = "no"
 	vim.wo[win].foldcolumn = "0"
-	vim.wo[win].wrap = false
+	vim.wo[win].wrap = options.wrap ~= false
 	vim.wo[win].cursorline = true
 	vim.wo[win].scrolloff = 0
 	vim.wo[win].winblend = 0

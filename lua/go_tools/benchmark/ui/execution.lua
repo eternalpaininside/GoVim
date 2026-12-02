@@ -93,7 +93,7 @@ local function result_table(run)
 				key = "iterations",
 				label = "ITERATIONS",
 				width = 14,
-				alight = "right",
+				align = "right",
 			},
 			{
 				key = "ns",
@@ -374,16 +374,18 @@ function M.tab(state, callbacks)
 
 		actions = {
 			m = {
-				handler = function()
-					state.mode =
-						state.mode == "formatted"
+				handler = function(_, context)
+					state.mode = state.mode == "formatted"
 						and "raw"
 						or "formatted"
+
+					context.screen.window:set_wrap(
+						state.mode == "formatted"
+					)
 
 					return true
 				end,
 			},
-
 			x = {
 				handler = callbacks.stop,
 			},

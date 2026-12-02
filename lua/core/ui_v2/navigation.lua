@@ -198,7 +198,11 @@ function M.restore(screen, saved)
 		end
 	end
 
-	screen.window:set_cursor(target or 1, 0)
+	local col = is_selectable_mode(screen)
+		and 0
+		or saved.cursor[2]
+
+	screen.window:set_cursor(target or 1, col)
 
 	local cursor = screen.window:cursor()
 	local size = screen.window:size()
@@ -207,6 +211,10 @@ function M.restore(screen, saved)
 
 	view.lnum = cursor[1]
 	view.col = cursor[2]
+
+	if vim.wo[screen.window.win].wrap then
+		view.leftcol = 0
+	end
 
 	local max_topline = math.max(
 		1,
