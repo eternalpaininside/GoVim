@@ -47,6 +47,23 @@ local function comparison_table(section, index)
 				align = "center",
 				color = delta_color,
 			},
+			{
+				key = "status",
+				label = "STATUS",
+				width = 20,
+				align = "center",
+				color = function(value)
+					if value == "Compared" then
+						return "green"
+					elseif value == "Baseline only" then
+						return "yellow"
+					elseif value == "Target only" then
+						return "cyan"
+					end
+
+					return "muted"
+				end,
+			},
 		},
 	}
 end

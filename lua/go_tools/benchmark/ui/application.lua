@@ -74,7 +74,7 @@ function M.open(options)
 
 					comparison.metadata,
 					comparison.sections =
-						benchstat_parser.parse(result.output)
+						benchstat_parser.parse(result.csv)
 				end
 
 				application:render()

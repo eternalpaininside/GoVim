@@ -241,37 +241,54 @@ function M.delete()
 end
 
 function M.list(path)
-    return get_results(path)
+	return get_results(path)
 end
 
 function M.run(baseline, candidate, callback)
-    if vim.fn.executable("benchstat") ~= 1 then
-        callback(nil, "benchstat not found")
-        return
-    end
+	if vim.fn.executable("benchstat") ~= 1 then
+		callback(nil, "benchstat not found")
+		return
+	end
 
-    vim.system({
-        "benchstat",
-        "Before=" .. baseline.path,
-        "After=" .. candidate.path,
-    }, {
-        text = true,
-    }, function(result)
-        vim.schedule(function()
-            if result.code ~= 0 then
-                callback(
-                    nil,
-                    result.stderr or "Comparison failed"
-                )
-                return
-            end
+	local before = "Before=" .. baseline.path
+	local after = "After=" .. candidate.path
 
-            callback({
-                output = result.stdout or "",
-                stderr = result.stderr or "",
-            })
-        end)
-    end)
+	vim.system({
+		"benchstat",
+		"-format", "csv",
+		before,
+		after,
+	}, {
+		text = true,
+	}, function(csv)
+		if csv.code ~= 0 then
+			vim.schedule(function()
+				callback(nil, csv.stderr)
+			end)
+			return
+		end
+
+		vim.system({
+			"benchstat",
+			before,
+			after,
+		}, {
+			text = true,
+		}, function(raw)
+			vim.schedule(function()
+				if raw.code ~= 0 then
+					callback(nil, raw.stderr)
+					return
+				end
+
+				callback({
+					output = raw.stdout or "",
+					csv = csv.stdout or "",
+					stderr = raw.stderr or "",
+				})
+			end)
+		end)
+	end)
 end
 
 return M

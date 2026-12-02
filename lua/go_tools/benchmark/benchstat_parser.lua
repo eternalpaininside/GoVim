@@ -6,141 +6,147 @@ local metrics = {
 	["allocs/op"] = "ALLOCATIONS",
 }
 
-local function clean_value(value, metric)
-	if not value then
-		return "—"
+local function split_csv(line)
+	local fields = {}
+	local field = {}
+	local quoted = false
+	local i = 1
+
+	while i <= #line do
+		local char = line:sub(i, i)
+
+		if char == '"' then
+			if quoted and line:sub(i + 1, i + 1) == '"' then
+				field[#field + 1] = '"'
+				i = i + 1
+			else
+				quoted = not quoted
+			end
+		elseif char == "," and not quoted then
+			fields[#fields + 1] = table.concat(field)
+			field = {}
+		else
+			field[#field + 1] = char
+		end
+
+		i = i + 1
+	end
+
+	fields[#fields + 1] = table.concat(field)
+
+	return fields
+end
+
+local function format_value(value, metric)
+	if value == nil then
+		return "-"
 	end
 
 	if metric == "sec/op" then
-		local units = {
-			n = " ns",
-			["µ"] = " µs",
-			m = " ms",
-		}
-
-		for suffix, unit in pairs(units) do
-			if value:sub(- #suffix) == suffix then
-				return value:sub(1, - #suffix - 1) .. unit
-			end
+		if value >= 1 then
+			return string.format("%.3f s", value)
+		elseif value >= 1e-3 then
+			return string.format("%.3f ms", value * 1e3)
+		elseif value >= 1e-6 then
+			return string.format("%.3f µs", value * 1e6)
 		end
 
-		if tonumber(value) then
-			return value .. " s"
-		end
-	elseif metric == "B/op" then
-		if tonumber(value) == 0
-			or value:match("^0%.?0*Ki$")
-		then
-			return "0 B"
-		end
-
-		local number, suffix =
-			value:match("^([%d%.]+)([KMGT]i)$")
-
-		if number then
-			return number .. " " .. suffix .. "B"
-		end
-
-		if tonumber(value) then
-			return value .. " B"
-		end
-	elseif metric == "allocs/op" then
-		local number = tonumber(value)
-
-		if number and number % 1 == 0 then
-			return tostring(math.floor(number))
-		end
+		return string.format("%.3f ns", value * 1e9)
 	end
 
-	return value
+	if metric == "B/op" then
+		if value >= 1024 then
+			return string.format("%.3f KiB", value / 1024)
+		end
+
+		return string.format("%.4g B", value)
+	end
+
+	return string.format("%.6g", value)
+end
+
+local function parse_row(fields, metric)
+	local name = fields[1]
+	local before = tonumber(fields[2])
+	local after = tonumber(fields[4])
+
+	if before == nil and after == nil then
+		return nil
+	end
+
+	local delta = fields[6]
+	local status
+
+	if before == nil then
+		status = "Target only"
+		delta = "-"
+	elseif after == nil then
+		status = "Baseline only"
+		delta = "-"
+	elseif delta == "~" then
+		status = "Not significant"
+	elseif delta == nil or delta == "" or delta == "?" then
+		status = "Unavailable"
+		delta = "-"
+	else
+		status = "Compared"
+	end
+
+	return {
+		name = name == "geomean" and "Geomean" or name,
+
+		before = format_value(before, metric),
+		after = format_value(after, metric),
+
+		before_value = before,
+		after_value = after,
+
+		before_ci = fields[3],
+		after_ci = fields[5],
+
+		delta = delta,
+		p_value = fields[7],
+		status = status,
+	}
 end
 
 function M.parse(output)
-	local sections = {}
 	local metadata = {}
-	local current = nil
+	local sections = {}
+	local current
 
 	for _, raw in ipairs(vim.split(output, "\n", {
 		plain = true,
 	})) do
 		local line = vim.trim(raw)
+		local key, value = line:match("^([%w_]+):%s*(.+)$")
 
-		local key, value =
-			line:match("^([%w_]+):%s*(.+)$")
-
-		if key and value then
+		if line == "" then
+			current = nil
+		elseif key and value then
 			metadata[key] = value
-		end
+			current = nil
+		else
+			local fields = split_csv(line)
+			local metric = fields[2]
 
-		local metric = nil
+			if fields[1] == "" and metrics[metric] then
+				current = {
+					metric = metric,
+					title = metrics[metric],
+					rows = {},
+					metadata = vim.deepcopy(metadata),
+				}
 
-		if line:find("vs base", 1, true) then
-			for name in pairs(metrics) do
-				if line:find(name, 1, true) then
-					metric = name
-					break
-				end
-			end
-		end
-
-		if metric then
-			current = {
-				metric = metric,
-				title = metrics[metric],
-				rows = {},
-			}
-
-			table.insert(sections, current)
-		elseif current and line ~= ""
-			and not line:find("|", 1, true)
-		then
-			-- Regular benchmark row:
-			-- Append  2.919µ ± 1%  1.696µ ± 7%  -41.89%
-
-			local name, before, after, tail =
-				line:match(
-					"^(%S+)%s+(%S+)%s+±%s+%S+"
-					.. "%s+(%S+)%s+±%s+%S+%s*(.*)$"
+				sections[#sections + 1] = current
+			elseif current and fields[1] ~= "" then
+				local row = parse_row(
+					fields,
+					current.metric
 				)
 
-			-- Geometric mean has no confidence interval.
-			if not name then
-				name, before, after, tail =
-					line:match(
-						"^(geomean)%s+(%S+)%s+(%S+)%s*(.*)$"
-					)
-			end
-
-			if name and before and after then
-				local delta =
-					tail:match("^([+-]%d+%.?%d*%%)")
-
-				if not delta then
-					if tail:match("^~") then
-						delta = "~"
-					elseif tail:match("^%?") then
-						delta = "?"
-					end
-				end
-
-				if delta then
-					-- Hide undefined geometric means.
-					if not (name == "geomean" and delta == "?") then
-						table.insert(current.rows, {
-							name = name == "geomean"
-								and "Geomean" or name,
-
-							before = clean_value(
-								before, current.metric
-							),
-
-							after = clean_value(
-								after, current.metric
-							),
-
-							delta = delta,
-						})
-					end
+				if row then
+					current.rows[#current.rows + 1] = row
 				end
 			end
 		end
