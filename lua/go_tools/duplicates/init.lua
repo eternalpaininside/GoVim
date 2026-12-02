@@ -3,7 +3,7 @@ local M = {}
 local config = require("go_tools.duplicates.config")
 local scanner = require("go_tools.duplicates.engine.scanner")
 local runner = require("go_tools.duplicates.runtime.runner")
-local view = require("go_tools.duplicates.ui.view")
+local application = require("go_tools.duplicates.ui.application")
 
 local results = {}
 
@@ -138,21 +138,25 @@ function M.open(path)
 
 	local started, start_error = M.analyze(
 		root,
-		function(result)
-			if not result then
-				return
-			end
+		function(result, analysis_error)
+			vim.schedule(function()
+				if not result then
+					notify(
+						analysis_error or "Analysis failed",
+						vim.log.levels.ERROR
+					)
 
-			view.open(
-				result,
-				{
-					refresh = M.refresh,
-				},
-				config.get(
-					"appearance",
-					"default_tab"
+					return
+				end
+
+				application.open(
+					result,
+					config.get(
+						"appearance",
+						"default_tab"
+					)
 				)
-			)
+			end)
 		end
 	)
 

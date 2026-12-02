@@ -6,23 +6,36 @@ local overview = require("go_tools.duplicates.ui.overview")
 local browser = require("go_tools.duplicates.ui.browser")
 local history = require("go_tools.duplicates.ui.history_tab")
 
-function M.open(result)
+local valid_tabs = {
+	overview = true,
+	groups = true,
+	files = true,
+	packages = true,
+	history = true,
+}
+
+function M.open(result, initial_tab)
 	if not result then
 		vim.notify(
 			"No duplicate analysis results",
 			vim.log.levels.WARN
 		)
+
 		return
 	end
 
+	if not valid_tabs[initial_tab] then
+		initial_tab = "overview"
+	end
+
 	return ui.application({
-		title = "Duplicate Detection V2",
+		title = "Duplicate Detection",
 		filetype = "go-duplicates",
 
 		width = 0.95,
 		height = 0.90,
 
-		active = "overview",
+		active = initial_tab,
 
 		context = {
 			root = result.root,
@@ -34,24 +47,9 @@ function M.open(result)
 			browser.tab(result, "groups", "Groups"),
 			browser.tab(result, "files", "Files"),
 			browser.tab(result, "packages", "Packages"),
-			history.tab(result.root)
+			history.tab(result),
 		},
 	})
-end
-
-function M.test()
-	local duplicates = require("go_tools.duplicates")
-
-	duplicates.refresh(nil, function(result, err)
-		if not result then
-			vim.notify(tostring(err), vim.log.levels.ERROR)
-			return
-		end
-
-		vim.schedule(function()
-			M.open(result)
-		end)
-	end)
 end
 
 return M
