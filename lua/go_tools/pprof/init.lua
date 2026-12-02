@@ -124,7 +124,7 @@ function M.analyze(context, callback)
 			if callback then
 				callback(result.stdout or "", context)
 			else
-				require("go_tools.pprof.view").open(
+				require("go_tools.pprof.ui.application").open(
 					context.benchmark,
 					result.stdout or "",
 					context
