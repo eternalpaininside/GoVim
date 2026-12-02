@@ -6,11 +6,11 @@ local Window = {}
 Window.__index = Window
 
 local function resolve_size(value, available)
-    if value > 0 and value <= 1 then
-        return math.floor(available * value)
-    end
+	if value > 0 and value <= 1 then
+		return math.floor(available * value)
+	end
 
-    return math.floor(value)
+	return math.floor(value)
 end
 
 function M.geometry(options)
@@ -22,301 +22,302 @@ function M.geometry(options)
 		return vim.deepcopy(options.geometry)
 	end
 
-    local columns = vim.o.columns
+	local columns = vim.o.columns
 
-    local lines = math.max(
-        1,
-        vim.o.lines - vim.o.cmdheight - 1
-    )
+	local lines = math.max(
+		1,
+		vim.o.lines - vim.o.cmdheight - 1
+	)
 
-    local width = math.max(
-        1,
-        math.min(
-            columns - 2,
-            resolve_size(options.width or 0.9, columns)
-        )
-    )
+	local width = math.max(
+		1,
+		math.min(
+			columns - 2,
+			resolve_size(options.width or 0.9, columns)
+		)
+	)
 
-    local height = math.max(
-        1,
-        math.min(
-            lines - 2,
-            resolve_size(options.height or 0.85, lines)
-        )
-    )
+	local height = math.max(
+		1,
+		math.min(
+			lines - 2,
+			resolve_size(options.height or 0.85, lines)
+		)
+	)
 
-    return {
-        width = width,
-        height = height,
-        row = math.max(
-            0,
-            math.floor((lines - height - 2) / 2)
-        ),
-        col = math.max(
-            0,
-            math.floor((columns - width - 2) / 2)
-        ),
-    }
+	return {
+		width = width,
+		height = height,
+		row = math.max(
+			0,
+			math.floor((lines - height - 2) / 2)
+		),
+		col = math.max(
+			0,
+			math.floor((columns - width - 2) / 2)
+		),
+	}
 end
 
 function Window:valid()
-    return not self.closed
-        and vim.api.nvim_win_is_valid(self.win)
-        and vim.api.nvim_buf_is_valid(self.buf)
+	return not self.closed
+		and vim.api.nvim_win_is_valid(self.win)
+		and vim.api.nvim_buf_is_valid(self.buf)
 end
 
 function Window:size()
-    if not self:valid() then
-        return nil
-    end
+	if not self:valid() then
+		return nil
+	end
 
-    return {
-        width = vim.api.nvim_win_get_width(self.win),
-        height = vim.api.nvim_win_get_height(self.win),
-    }
+	return {
+		width = vim.api.nvim_win_get_width(self.win),
+		height = vim.api.nvim_win_get_height(self.win),
+	}
 end
 
 function Window:focus()
-    if self:valid() then
-        vim.api.nvim_set_current_win(self.win)
-    end
+	if self:valid() then
+		vim.api.nvim_set_current_win(self.win)
+	end
 end
 
 function Window:cursor()
-    if not self:valid() then
-        return nil
-    end
+	if not self:valid() then
+		return nil
+	end
 
-    return vim.api.nvim_win_get_cursor(self.win)
+	return vim.api.nvim_win_get_cursor(self.win)
 end
 
 function Window:set_cursor(row, col)
-    if not self:valid() then
-        return
-    end
+	if not self:valid() then
+		return
+	end
 
-    local count = vim.api.nvim_buf_line_count(self.buf)
+	local count = vim.api.nvim_buf_line_count(self.buf)
 
-    row = math.max(1, math.min(row, count))
+	row = math.max(1, math.min(row, count))
 
-    local line = vim.api.nvim_buf_get_lines(
-        self.buf,
-        row - 1,
-        row,
-        false
-    )[1] or ""
+	local line = vim.api.nvim_buf_get_lines(
+		self.buf,
+		row - 1,
+		row,
+		false
+	)[1] or ""
 
-    col = math.max(0, math.min(col or 0, #line))
+	col = math.max(0, math.min(col or 0, #line))
 
-    vim.api.nvim_win_set_cursor(
-        self.win,
-        { row, col }
-    )
+	vim.api.nvim_win_set_cursor(
+		self.win,
+		{ row, col }
+	)
 end
 
 function Window:map(key, callback)
-    if not self:valid() then
-        return
-    end
+	if not self:valid() then
+		return
+	end
 
-    vim.keymap.set("n", key, callback, {
-        buffer = self.buf,
-        silent = true,
-        nowait = true,
-    })
+	vim.keymap.set("n", key, callback, {
+		buffer = self.buf,
+		silent = true,
+		nowait = true,
+	})
 end
 
 function Window:unmap(key)
-    if vim.api.nvim_buf_is_valid(self.buf) then
-        pcall(vim.keymap.del, "n", key, {
-            buffer = self.buf,
-        })
-    end
+	if vim.api.nvim_buf_is_valid(self.buf) then
+		pcall(vim.keymap.del, "n", key, {
+			buffer = self.buf,
+		})
+	end
 end
 
 function Window:resize()
-    if not self:valid() then
-        return
-    end
+	if not self:valid() then
+		return
+	end
 
-    local geometry = M.geometry(self.options)
+	local geometry = M.geometry(self.options)
 
-    vim.api.nvim_win_set_config(self.win, {
-        relative = "editor",
-        width = geometry.width,
-        height = geometry.height,
-        row = geometry.row,
-        col = geometry.col,
-    })
+	vim.api.nvim_win_set_config(self.win, {
+		relative = "editor",
+		width = geometry.width,
+		height = geometry.height,
+		row = geometry.row,
+		col = geometry.col,
+	})
 end
 
 function Window:close()
-    if self.closed then
-        return
-    end
+	if self.closed then
+		return
+	end
 
-    self.closed = true
+	self.closed = true
 
-    if self.augroup then
-        pcall(
-            vim.api.nvim_del_augroup_by_id,
-            self.augroup
-        )
-    end
+	if self.augroup then
+		pcall(
+			vim.api.nvim_del_augroup_by_id,
+			self.augroup
+		)
+	end
 
-    if vim.api.nvim_win_is_valid(self.win) then
-        pcall(
-            vim.api.nvim_win_close,
-            self.win,
-            true
-        )
-    end
+	if vim.api.nvim_win_is_valid(self.win) then
+		pcall(
+			vim.api.nvim_win_close,
+			self.win,
+			true
+		)
+	end
 
-    if vim.api.nvim_buf_is_valid(self.buf) then
-        pcall(
-            vim.api.nvim_buf_delete,
-            self.buf,
-            { force = true }
-        )
-    end
+	if vim.api.nvim_buf_is_valid(self.buf) then
+		pcall(
+			vim.api.nvim_buf_delete,
+			self.buf,
+			{ force = true }
+		)
+	end
 
-    if self.options.restore_focus ~= false
-        and vim.api.nvim_win_is_valid(self.previous_win)
-    then
-        pcall(
-            vim.api.nvim_set_current_win,
-            self.previous_win
-        )
-    end
+	if self.options.restore_focus ~= false
+		and vim.api.nvim_win_is_valid(self.previous_win)
+	then
+		pcall(
+			vim.api.nvim_set_current_win,
+			self.previous_win
+		)
+	end
 
-    if self.options.on_close then
-        self.options.on_close(self)
-    end
+	if self.options.on_close then
+		self.options.on_close(self)
+	end
 end
 
 function M.open(options)
-    options = options or {}
+	options = options or {}
 
-    theme.setup()
+	theme.setup()
 
-    local previous_win = vim.api.nvim_get_current_win()
-    local geometry = M.geometry(options)
+	local previous_win = vim.api.nvim_get_current_win()
+	local geometry = M.geometry(options)
 
-    local buf = vim.api.nvim_create_buf(false, true)
+	local buf = vim.api.nvim_create_buf(false, true)
 
-    vim.bo[buf].buftype = "nofile"
-    vim.bo[buf].bufhidden = "wipe"
-    vim.bo[buf].swapfile = false
-    vim.bo[buf].modifiable = false
-    vim.bo[buf].filetype = options.filetype or "govim-ui-v2"
+	vim.bo[buf].buftype = "nofile"
+	vim.bo[buf].bufhidden = "wipe"
+	vim.bo[buf].swapfile = false
+	vim.bo[buf].modifiable = false
+	vim.bo[buf].filetype = options.filetype or "govim-ui-v2"
 
-    local config = {
-        relative = "editor",
-        style = "minimal",
-        border = options.border or "rounded",
+	local config = {
+		relative = "editor",
+		style = "minimal",
+		border = options.border or "rounded",
 
-        width = geometry.width,
-        height = geometry.height,
-        row = geometry.row,
-        col = geometry.col,
+		width = geometry.width,
+		height = geometry.height,
+		row = geometry.row,
+		col = geometry.col,
 
-        focusable = options.focusable ~= false,
-        zindex = options.zindex or 50,
-    }
+		focusable = options.focusable ~= false,
+		zindex = options.zindex or 50,
+	}
 
-    if options.title then
-        config.title = " " .. options.title .. " "
-        config.title_pos = "center"
-    end
+	if options.title then
+		config.title = " " .. options.title .. " "
+		config.title_pos = "center"
+	end
 
-    if options.footer then
-        config.footer = " " .. options.footer .. " "
-        config.footer_pos = "center"
-    end
+	if options.footer then
+		config.footer = " " .. options.footer .. " "
+		config.footer_pos = "center"
+	end
 
-    local ok, win = pcall(
-        vim.api.nvim_open_win,
-        buf,
-        options.enter ~= false,
-        config
-    )
+	local ok, win = pcall(
+		vim.api.nvim_open_win,
+		buf,
+		options.enter ~= false,
+		config
+	)
 
-    if not ok then
-        pcall(
-            vim.api.nvim_buf_delete,
-            buf,
-            { force = true }
-        )
+	if not ok then
+		pcall(
+			vim.api.nvim_buf_delete,
+			buf,
+			{ force = true }
+		)
 
-        error(win)
-    end
+		error(win)
+	end
 
-    local self = setmetatable({
-        win = win,
-        buf = buf,
+	local self = setmetatable({
+		win = win,
+		buf = buf,
 
-        options = options,
-        previous_win = previous_win,
+		options = options,
+		previous_win = previous_win,
 
-        closed = false,
-    }, Window)
+		closed = false,
+	}, Window)
 
-    vim.wo[win].number = false
-    vim.wo[win].relativenumber = false
-    vim.wo[win].signcolumn = "no"
-    vim.wo[win].foldcolumn = "0"
-    vim.wo[win].wrap = false
-    vim.wo[win].cursorline = true
-    vim.wo[win].scrolloff = 0
+	vim.wo[win].number = false
+	vim.wo[win].relativenumber = false
+	vim.wo[win].signcolumn = "no"
+	vim.wo[win].foldcolumn = "0"
+	vim.wo[win].wrap = false
+	vim.wo[win].cursorline = true
+	vim.wo[win].scrolloff = 0
+	vim.wo[win].winblend = 0
 
-    vim.wo[win].winhighlight = table.concat({
-        "Normal:" .. theme.group("normal"),
-        "NormalFloat:" .. theme.group("normal"),
-        "FloatBorder:" .. theme.group("border"),
-        "FloatTitle:" .. theme.group("title"),
-        "FloatFooter:" .. theme.group("footer"),
-        "CursorLine:" .. theme.group("selected"),
-    }, ",")
+	vim.wo[win].winhighlight = table.concat({
+		"Normal:" .. theme.group("normal"),
+		"NormalFloat:" .. theme.group("normal"),
+		"FloatBorder:" .. theme.group("border"),
+		"FloatTitle:" .. theme.group("title"),
+		"FloatFooter:" .. theme.group("footer"),
+		"CursorLine:" .. theme.group("selected"),
+	}, ",")
 
-    self.augroup = vim.api.nvim_create_augroup(
-        "GoVimV2_Window_" .. win,
-        { clear = true }
-    )
+	self.augroup = vim.api.nvim_create_augroup(
+		"GoVimV2_Window_" .. win,
+		{ clear = true }
+	)
 
-    vim.api.nvim_create_autocmd("WinClosed", {
-        group = self.augroup,
-        pattern = tostring(win),
+	vim.api.nvim_create_autocmd("WinClosed", {
+		group = self.augroup,
+		pattern = tostring(win),
 
-        callback = function()
-            vim.schedule(function()
-                self:close()
-            end)
-        end,
-    })
+		callback = function()
+			vim.schedule(function()
+				self:close()
+			end)
+		end,
+	})
 
-    vim.api.nvim_create_autocmd("VimResized", {
-        group = self.augroup,
+	vim.api.nvim_create_autocmd("VimResized", {
+		group = self.augroup,
 
-        callback = function()
-            if self:valid() then
-                self:resize()
+		callback = function()
+			if self:valid() then
+				self:resize()
 
-                if options.on_resize then
-                    options.on_resize(self)
-                end
-            end
-        end,
-    })
+				if options.on_resize then
+					options.on_resize(self)
+				end
+			end
+		end,
+	})
 
-    self:map("q", function()
-        self:close()
-    end)
+	self:map("q", function()
+		self:close()
+	end)
 
-    self:map("<Esc>", function()
-        self:close()
-    end)
+	self:map("<Esc>", function()
+		self:close()
+	end)
 
-    return self
+	return self
 end
 
 return M

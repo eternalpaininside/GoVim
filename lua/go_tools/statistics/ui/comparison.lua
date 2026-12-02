@@ -2,6 +2,7 @@ local M = {}
 
 local history = require("go_tools.statistics.history")
 local comparison = require("go_tools.statistics.comparison")
+local details = require("go_tools.statistics.ui.comparison_details")
 
 local metrics = {
 	{ "Code lines",              "code" },
@@ -143,6 +144,11 @@ local function components(context, session)
 				color = "cyan",
 			},
 		}
+	end
+
+	if session.view
+		and session.view ~= "overview" then
+		return details.components(session)
 	end
 
 	local data = session.data
@@ -311,6 +317,8 @@ function M.select(root, session, baseline, context, done)
 				session.new = new
 
 				session.data = comparison.build(old, new)
+				session.view = "overview"
+				session.metric = "code"
 
 				context.application:switch("comparison")
 
@@ -349,45 +357,63 @@ function M.tab(result, session)
 			return components(context, session)
 		end,
 
-		footer = "Tab Switch | c Compare | w Swap"
-			.. " | s Sort | f Filter | q Close",
+		footer = function()
+			if not session.data then
+				return "Tab Switch | c Compare | q Close"
+			end
 
-		actions = {
-			c = {
-				async = true,
+			if not session.view
+				or session.view == "overview" then
+				return "Tab Switch | c Compare | v View"
+					.. " | w Swap | s Sort | f Filter"
+					.. " | q Close"
+			end
 
-				handler = function(_, context, done)
-					M.select(
-						result.root,
-						session,
-						nil,
-						context,
-						done
-					)
-				end,
-			},
+			return "Tab Switch | v View | m Metric"
+				.. " | Enter Expand | o Source"
+				.. " | s Sort | f Filter"
+				.. " | c Compare | w Swap | q Close"
+		end,
 
-			w = {
-				handler = function()
-					if not session.data then
-						return false
-					end
+		actions = vim.tbl_extend(
+			"force",
+			details.actions(session),
+			{
+				c = {
+					async = true,
 
-					session.before, session.after =
-						session.after, session.before
+					handler = function(_, context, done)
+						M.select(
+							result.root,
+							session,
+							nil,
+							context,
+							done
+						)
+					end,
+				},
 
-					session.old, session.new =
-						session.new, session.old
+				w = {
+					handler = function()
+						if not session.data then
+							return false
+						end
 
-					session.data = comparison.build(
-						session.old,
-						session.new
-					)
+						session.before, session.after =
+							session.after, session.before
 
-					return true
-				end,
-			},
-		},
+						session.old, session.new =
+							session.new, session.old
+
+						session.data = comparison.build(
+							session.old,
+							session.new
+						)
+
+						return true
+					end,
+				},
+			}),
 	}
 end
 

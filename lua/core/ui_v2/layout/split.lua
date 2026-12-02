@@ -208,6 +208,13 @@ function M.open(options)
 		closed = false,
 	}, Split)
 
+	local parent_config = vim.api.nvim_win_get_config(
+		self.previous_win
+	)
+
+	local zindex = options.zindex
+		or math.max(50, (parent_config.zindex or 0) + 1)
+
 	local ok, err = xpcall(function()
 		self.frame = window.open({
 			title = options.title or "GoVim",
@@ -220,7 +227,7 @@ function M.open(options)
 			focusable = false,
 			restore_focus = false,
 
-			zindex = 50,
+			zindex = zindex,
 
 			on_resize = function()
 				self:render_frame()
@@ -270,7 +277,7 @@ function M.open(options)
 				enter = false,
 				restore_focus = false,
 
-				zindex = 51,
+				zindex = zindex + 1,
 
 				filetype = child.filetype
 					or "govim-panel",

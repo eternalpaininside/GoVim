@@ -6,6 +6,8 @@ local browser = require("go_tools.statistics.ui.browser")
 local history = require("go_tools.statistics.history")
 local history_tab = require("go_tools.statistics.ui.history_tab")
 local comparison = require("go_tools.statistics.ui.comparison")
+local settings = require("go_tools.statistics.ui.config")
+local config = require("go_tools.statistics.config")
 
 local function jump(path, row, col, context)
 	local absolute = vim.fs.joinpath(
@@ -107,11 +109,19 @@ function M.open(result)
 		width = 0.95,
 		height = 0.90,
 
-		active = "overview",
+		active = (config.get().default_tab or "Overview"):lower(),
 
 		context = {
 			root = result.root,
 			source_win = vim.api.nvim_get_current_win(),
+		},
+
+		actions = {
+			C = {
+				handler = function ()
+					settings.open()
+				end
+			},
 		},
 
 		tabs = {

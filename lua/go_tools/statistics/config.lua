@@ -156,6 +156,21 @@ local schema = {
 			allow_empty = false,
 		},
 	},
+	{
+		key = "default_tab",
+		label = "Default tab",
+		kind = "enum",
+
+		values = {
+			"Overview",
+			"Packages",
+			"Files",
+			"Comparison",
+			"History",
+		},
+
+		default = "Overview",
+	},
 }
 
 return config.new({

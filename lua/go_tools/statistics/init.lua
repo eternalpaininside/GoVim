@@ -579,7 +579,7 @@ function M.export()
 end
 
 function M.configure()
-	require("go_tools.statistics.config_view").open()
+	require("go_tools.statistics.ui.config").open()
 end
 
 function M.clear_cache()
