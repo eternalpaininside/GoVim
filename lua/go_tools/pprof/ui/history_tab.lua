@@ -1,7 +1,6 @@
 local M = {}
 
 local history = require("go_tools.pprof.history")
-local format = require("go_tools.pprof.ui.format")
 
 local function collect(session)
 	local profiles = history.list(

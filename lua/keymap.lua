@@ -478,7 +478,6 @@ map("n", "<leader>br", function()
 	require("benchmark").run()
 end, { desc = "Run benchmark" })
 
--- Run all package benchmarks
 map("n", "<leader>ba", function()
 	require("benchmark").run_all()
 end, { desc = "Run all benchmarks" })
@@ -520,22 +519,10 @@ end, {
 	desc = "Pprof history",
 })
 
-map("n", "<leader>bx", function()
-	require("go_tools.pprof.history").delete()
-end, {
-	desc = "Delete profile",
-})
-
 map("n", "<leader>bX", function()
 	require("go_tools.pprof.history").delete_all()
 end, {
 	desc = "Delete all project profiles",
-})
-
-map("n", "<leader>bB", function()
-	require("go_tools.pprof.source").back()
-end, {
-	desc = "Back to source profile",
 })
 
 map("n", "<leader>bP", function()

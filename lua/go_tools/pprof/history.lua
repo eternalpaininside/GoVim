@@ -295,40 +295,6 @@ function M.open()
 	)
 end
 
-function M.delete()
-	select_profile(
-		"Delete Profile",
-		function(profile)
-			local answer = vim.fn.confirm(
-				"Delete profile?\n\n"
-				.. profile.benchmark
-				.. "\n"
-				.. profile.kind.name,
-				"&Yes\n&No",
-				2
-			)
-
-			if answer ~= 1 then
-				return
-			end
-
-			local result = vim.fn.delete(
-				profile.directory,
-				"rf"
-			)
-
-			if result == 0 then
-				notify("Profile deleted")
-			else
-				notify(
-					"Cannot delete profile",
-					vim.log.levels.ERROR
-				)
-			end
-		end
-	)
-end
-
 function M.delete_all()
 	local directory = get_project_directory()
 
