@@ -4,13 +4,15 @@ local ui = require("core.ui_v2")
 
 local parser = require("go_tools.pprof.parser")
 local metrics = require("go_tools.pprof.metrics")
-
 local overview = require("go_tools.pprof.ui.overview")
 local functions = require("go_tools.pprof.ui.functions")
 local raw = require("go_tools.pprof.ui.raw")
+local source = require("go_tools.pprof.source")
+local source_tab = require("go_tools.pprof.ui.source")
 
 function M.open(benchmark, output, context)
 	local metadata, rows = parser.parse(output)
+	local application
 
 	local session = {
 		benchmark = benchmark,
@@ -22,16 +24,65 @@ function M.open(benchmark, output, context)
 
 		hide_runtime = false,
 		switching = false,
+
+		source = nil,
+		source_loading = false,
+		source_error = nil,
+		source_request = 0,
 	}
 
 	local callbacks = {}
 
-	callbacks.source = function(row, screen)
-		require("go_tools.pprof.source").open(
+	callbacks.source = function(row)
+		if not application or not application:valid() then
+			return
+		end
+
+		session.source_request =
+			session.source_request + 1
+
+		local request = session.source_request
+
+		session.source = nil
+		session.source_error = nil
+		session.source_loading = true
+
+		application:switch("source")
+		application:render()
+
+		source.load(
 			session.context,
 			row,
-			screen.window.win
+			function(result, err)
+				if not application:valid()
+					or request ~= session.source_request then
+					return
+				end
+
+				session.source_loading = false
+				session.source = result
+				session.source_error = err
+
+				application:render()
+
+				if application:active().definition.id
+					== "source" then
+					application.screen:select_first()
+				end
+			end
 		)
+	end
+
+	callbacks.jump = function(row)
+		local target = source.jump(
+			row,
+			session.context
+		)
+
+		if target then
+			application:close()
+			vim.api.nvim_set_current_win(target)
+		end
 	end
 
 	callbacks.footer = function()
@@ -44,7 +95,7 @@ function M.open(benchmark, output, context)
 		return footer .. " | q Close"
 	end
 
-	return ui.application({
+	application = ui.application({
 		title = "Go Profiling",
 
 		filetype = "govim-pprof",
@@ -94,6 +145,10 @@ function M.open(benchmark, output, context)
 									session.context = new_context
 									session.metadata = new_metadata
 									session.rows = new_rows
+									session.source_request = session.source_request + 1
+									session.source = nil
+									session.source_error = nil
+									session.source_loading = false
 
 									ctx.application:render()
 								end
@@ -109,9 +164,11 @@ function M.open(benchmark, output, context)
 		tabs = {
 			overview.tab(session, callbacks),
 			functions.tab(session, callbacks),
+			source_tab.tab(session, callbacks),
 			raw.tab(session, callbacks),
 		},
 	})
+	return application
 end
 
 return M

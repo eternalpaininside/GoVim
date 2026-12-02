@@ -698,7 +698,50 @@ local function show(context, item, output, parent)
 	)
 end
 
--- Public API
+
+function M.load(context, item, callback)
+    local name = item.name:gsub(
+        "%s+%(inline%)$", ""
+    )
+
+    local pattern = name:gsub(
+        "([\\%.%+%*%?%(%)%|%[%]%{%}%^%$])",
+        "\\%1"
+    )
+
+    local args = {
+        "go",
+        "tool",
+        "pprof",
+        "-list=^" .. pattern .. "$",
+        "-sample_index=" .. context.kind.sample,
+        context.binary,
+        context.profile,
+    }
+
+    return vim.system(args, {
+        cwd = context.cwd,
+        text = true,
+    }, function(result)
+        vim.schedule(function()
+            if result.code ~= 0 then
+                callback(nil, result.stderr)
+                return
+            end
+
+            local output = result.stdout or ""
+
+            callback({
+                item = item,
+                routines = parse(output),
+                output = output,
+            })
+        end)
+    end)
+end
+
+M.parse_value = parse_value
+M.jump = jump_to_source
 
 function M.open(context, item, parent)
 	local name = item.name:gsub(

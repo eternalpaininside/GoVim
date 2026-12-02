@@ -64,6 +64,8 @@ function Window:valid()
 	return not self.closed
 		and vim.api.nvim_win_is_valid(self.win)
 		and vim.api.nvim_buf_is_valid(self.buf)
+		and vim.api.nvim_win_get_buf(self.win)
+		== self.buf
 end
 
 function Window:size()
@@ -361,6 +363,7 @@ function M.open(options)
 	vim.wo[win].cursorline = true
 	vim.wo[win].scrolloff = 0
 	vim.wo[win].winblend = 0
+	vim.wo[win].winfixbuf = true
 
 	vim.wo[win].winhighlight = table.concat({
 		"Normal:" .. theme.group("normal"),
@@ -408,6 +411,14 @@ function M.open(options)
 	self:map("<Esc>", function()
 		self:close()
 	end)
+
+	for _, key in pairs({
+		"<C-o>",
+		"<C-i>",
+		"<C-^>",
+	}) do
+		self:map(key, function() end)
+	end
 
 	return self
 end
