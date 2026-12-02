@@ -2,6 +2,7 @@ local theme = require("core.ui_v2.theme")
 
 local M = {}
 local Window = {}
+local hidden_footers = {}
 
 Window.__index = Window
 
@@ -192,6 +193,97 @@ function Window:close()
 	if self.options.on_close then
 		self.options.on_close(self)
 	end
+end
+
+function M.footer_hidden(win)
+	return hidden_footers[win] ~= nil
+end
+
+function M.hide_footer(win)
+	if not vim.api.nvim_win_is_valid(win) then
+		return nil
+	end
+
+	local config = vim.api.nvim_win_get_config(win)
+
+	if config.relative == "" then
+		return nil
+	end
+
+	if hidden_footers[win] then
+		hidden_footers[win].count =
+			hidden_footers[win].count + 1
+
+		return win
+	end
+
+	local saved = {
+		footer = vim.deepcopy(config.footer),
+		footer_pos = config.footer_pos or "center",
+		count = 1,
+	}
+
+	local ok = pcall(
+		vim.api.nvim_win_set_config,
+		win,
+		{ footer = "" }
+	)
+
+	if not ok then
+		return nil
+	end
+
+	hidden_footers[win] = saved
+
+	return win
+end
+
+function M.restore_footer(win)
+	if not win then
+		return
+	end
+
+	local saved = hidden_footers[win]
+
+	if not saved then
+		return
+	end
+
+	saved.count = saved.count - 1
+
+	if saved.count > 0 then
+		return
+	end
+
+	hidden_footers[win] = nil
+
+	if not vim.api.nvim_win_is_valid(win) then
+		return
+	end
+
+	vim.api.nvim_win_set_config(win, {
+		footer = saved.footer or "",
+		footer_pos = saved.footer_pos,
+	})
+end
+
+function M.set_footer(win, footer)
+	local saved = hidden_footers[win]
+
+	if saved then
+		saved.footer = footer
+		saved.footer_pos = "center"
+		return
+	end
+
+	if not vim.api.nvim_win_is_valid(win) then
+		return
+	end
+
+	vim.api.nvim_win_set_config(win, {
+		footer = footer or "",
+		footer_pos = "center",
+	})
 end
 
 function M.open(options)

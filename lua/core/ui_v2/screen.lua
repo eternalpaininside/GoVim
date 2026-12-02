@@ -129,10 +129,7 @@ function Screen:render_footer()
 
 	footer = footer(self.state, self)
 
-	vim.api.nvim_win_set_config(self.window.win, {
-		footer = footer or "",
-		footer_pos = "center",
-	})
+	window.set_footer(self.window.win, footer)
 end
 
 function Screen:render()

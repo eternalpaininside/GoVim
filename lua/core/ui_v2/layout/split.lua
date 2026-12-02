@@ -133,6 +133,9 @@ function Split:close()
 		self.frame:close()
 	end
 
+	window.restore_footer(self.parent_footer)
+	self.parent_footer = nil
+
 	if vim.api.nvim_win_is_valid(self.previous_win) then
 		vim.api.nvim_set_current_win(self.previous_win)
 	end
@@ -216,6 +219,10 @@ function M.open(options)
 		or math.max(50, (parent_config.zindex or 0) + 1)
 
 	local ok, err = xpcall(function()
+		self.parent_footer = window.hide_footer(
+			self.previous_win
+		)
+
 		self.frame = window.open({
 			title = options.title or "GoVim",
 			footer = options.footer,
