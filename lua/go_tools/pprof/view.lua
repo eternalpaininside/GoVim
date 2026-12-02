@@ -502,7 +502,7 @@ local function render(
 		"f: Toggle Runtime",
 	}
 
-	if require("pprof.metrics").available(context) then
+	if require("go_tools.pprof.metrics").available(context) then
 		table.insert(actions, "m: Switch metric")
 	end
 
@@ -623,12 +623,12 @@ function M.open(benchmark, output, context)
 			return
 		end
 
-		require("pprof.metrics").select(
+		require("go_tools.pprof.metrics").select(
 			context,
 			function(updated)
 				switching = true
 
-				require("pprof").analyze(
+				require("go_tools.pprof").analyze(
 					updated,
 					function(new_output, new_context)
 						switching = false
@@ -669,7 +669,7 @@ function M.open(benchmark, output, context)
 			return
 		end
 
-		require("pprof.source").open(
+		require("go_tools.pprof.source").open(
 			context,
 			item,
 			win.win

@@ -509,37 +509,37 @@ map("n", "<leader>bD", function()
 end, { desc = "Delete benchmark result" })
 
 map("n", "<leader>bp", function()
-	require("pprof").open()
+	require("go_tools.pprof").open()
 end, {
 	desc = "Profile benchmark"
 })
 
 map("n", "<leader>bH", function()
-	require("pprof.history").open()
+	require("go_tools.pprof.history").open()
 end, {
 	desc = "Pprof history",
 })
 
 map("n", "<leader>bx", function()
-	require("pprof.history").delete()
+	require("go_tools.pprof.history").delete()
 end, {
 	desc = "Delete profile",
 })
 
 map("n", "<leader>bX", function()
-	require("pprof.history").delete_all()
+	require("go_tools.pprof.history").delete_all()
 end, {
 	desc = "Delete all project profiles",
 })
 
 map("n", "<leader>bB", function()
-	require("pprof.source").back()
+	require("go_tools.pprof.source").back()
 end, {
 	desc = "Back to source profile",
 })
 
 map("n", "<leader>bP", function()
-	require("pprof.config").open()
+	require("go_tools.pprof.config").open()
 end, {
 	desc = "Pprof configuration",
 })

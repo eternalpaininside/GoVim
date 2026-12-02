@@ -124,7 +124,7 @@ function M.analyze(context, callback)
 			if callback then
 				callback(result.stdout or "", context)
 			else
-				require("pprof.view").open(
+				require("go_tools.pprof.view").open(
 					context.benchmark,
 					result.stdout or "",
 					context
@@ -135,9 +135,9 @@ function M.analyze(context, callback)
 end
 
 local function run(benchmark, cwd, kind)
-	local config = require("pprof.config").load()
+	local config = require("go_tools.pprof.config").load()
 
-	local directory = require("pprof.history")
+	local directory = require("go_tools.pprof.history")
 		.create_directory(cwd)
 
 	local profile = directory .. "/"
@@ -218,7 +218,7 @@ local function run(benchmark, cwd, kind)
 				return
 			end
 
-			local history = require("pprof.history")
+			local history = require("go_tools.pprof.history")
 
 			if history.save(context) then
 				history.cleanup(

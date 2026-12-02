@@ -270,7 +270,7 @@ function M.open()
 	select_profile(
 		"Pprof History",
 		function(profile)
-			require("pprof").analyze(profile)
+			require("go_tools.pprof").analyze(profile)
 		end
 	)
 end
@@ -352,7 +352,7 @@ function M.delete_all()
 end
 
 function M.cleanup(path, protected_directory)
-	local config = require("pprof.config").load()
+	local config = require("go_tools.pprof.config").load()
 
 	if not config.auto_cleanup then
 		return
