@@ -238,6 +238,8 @@ function M.open(options)
 		"Screen requires components"
 	)
 
+	options.navigation = options.navigation or "free"
+
 	local self = setmetatable({
 		options = options,
 

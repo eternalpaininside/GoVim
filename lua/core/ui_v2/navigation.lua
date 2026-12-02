@@ -1,5 +1,9 @@
 local M = {}
 
+local function is_selectable_mode(screen)
+	return screen.options.navigation == "selectable"
+end
+
 local function reveal_header(screen)
 	vim.api.nvim_win_call(
 		screen.window.win,
@@ -32,6 +36,21 @@ function M.cursor_changed(screen)
 end
 
 function M.move(screen, direction, count)
+    if not is_selectable_mode(screen) then
+        vim.api.nvim_win_call(
+            screen.window.win,
+            function()
+                vim.cmd(
+                    "normal! "
+                    .. (count or 1)
+                    .. (direction > 0 and "j" or "k")
+                )
+            end
+        )
+
+        return
+    end
+
 	local document = screen.document
 
 	if not document then
@@ -79,25 +98,40 @@ function M.move(screen, direction, count)
 end
 
 function M.first(screen)
-	local document = screen.document
+    local target = 1
 
-	local target = document
-		and document:first_selectable()
+    if is_selectable_mode(screen) then
+        target = screen.document
+            and screen.document:first_selectable()
+            or 1
+    end
 
-	screen.window:set_cursor(target or 1, 0)
+    screen.window:set_cursor(target, 0)
 
-	reveal_header(screen)
-	M.cursor_changed(screen)
+    reveal_header(screen)
+    M.cursor_changed(screen)
 end
 
 function M.last(screen)
-	local rows = screen.document
-		and screen.document.selectable
+    local document = screen.document
 
-	if rows and rows[#rows] then
-		screen.window:set_cursor(rows[#rows], 0)
-		M.cursor_changed(screen)
-	end
+    if not document then
+        return
+    end
+
+    local target = #document.lines
+
+    if is_selectable_mode(screen) then
+        local rows = document.selectable
+
+        target = rows[#rows] or 1
+    end
+
+    screen.window:set_cursor(
+        math.max(1, target),
+        0
+    )
+    M.cursor_changed(screen)
 end
 
 function M.save(screen)
@@ -198,51 +232,21 @@ function M.activate(screen)
 end
 
 function M.bind(events)
-	local function move(screen, direction)
-		local rows = screen.document
-			and screen.document.selectable
+    for _, key in ipairs({ "j", "<Down>" }) do
+        events:set_default(key, function(screen)
+            M.move(screen, 1, vim.v.count1)
+        end)
+    end
 
-		if not rows or #rows == 0 then
-			vim.cmd(
-				"normal! "
-				.. vim.v.count1
-				.. (direction > 0 and "j" or "k")
-			)
-			return
-		end
+    for _, key in ipairs({ "k", "<Up>" }) do
+        events:set_default(key, function(screen)
+            M.move(screen, -1, vim.v.count1)
+        end)
+    end
 
-		M.move(screen, direction, vim.v.count1)
-	end
-
-	for _, key in ipairs({ "j", "<Down>" }) do
-		events:set_default(key, function(screen)
-			move(screen, 1)
-		end)
-	end
-
-	for _, key in ipairs({ "k", "<Up>" }) do
-		events:set_default(key, function(screen)
-			move(screen, -1)
-		end)
-	end
-
-	events:set_default("gg", function(screen)
-		if #screen.document.selectable == 0 then
-			vim.cmd("normal! gg")
-		else
-			M.first(screen)
-		end
-	end)
-
-	events:set_default("G", function(screen)
-		if #screen.document.selectable == 0 then
-			vim.cmd("normal! G")
-		else
-			M.last(screen)
-		end
-	end)
-
-	events:set_default("<CR>", M.activate)
+    events:set_default("gg", M.first)
+    events:set_default("G", M.last)
+    events:set_default("<CR>", M.activate)
 end
 
 function M.first_selectable(screen)

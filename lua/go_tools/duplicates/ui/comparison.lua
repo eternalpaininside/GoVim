@@ -1,6 +1,6 @@
 local M = {}
 
-local ui = require("go_tools.duplicates.ui")
+local ui = require("go_tools.duplicates.ui.format")
 
 local api = vim.api
 

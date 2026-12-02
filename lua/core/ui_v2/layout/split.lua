@@ -78,8 +78,10 @@ function Split:focus(index)
 
 	local selected = panel:selected()
 
-	if not selected or not selected.selectable then
-		panel:select_first()
+	if panel.options.navigation == "selectable" then
+		if not selected or not selected.selectable then
+			panel:select_first()
+		end
 	end
 
 	self:update_focus()
@@ -272,6 +274,8 @@ function M.open(options)
 
 				filetype = child.filetype
 					or "govim-panel",
+				navigation = child.navigation
+					or "free",
 
 				state = child.state,
 

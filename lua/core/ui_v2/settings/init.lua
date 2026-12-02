@@ -54,6 +54,9 @@ function M.open(options)
 	end
 
 	return split.open({
+		filetype = "govim-settings-sidebar",
+		navigation = "selectable",
+
 		title = options.title or "Settings",
 
 		width = options.width or 0.90,
@@ -73,6 +76,7 @@ function M.open(options)
 		children = {
 			{
 				filetype = "govim-settings-sidebar",
+				navigation = "selectable",
 
 				components = function(_, _, layout)
 					return {
