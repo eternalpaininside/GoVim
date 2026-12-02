@@ -586,4 +586,20 @@ function M.clear_cache()
 	scanner.clear()
 end
 
+function M.open_v2()
+	local root = get_root()
+
+	if not root then
+		return
+	end
+
+	get_result(root, function(result)
+		if result then
+			require(
+				"go_tools.statistics.ui.application"
+			).open(result)
+		end
+	end)
+end
+
 return M

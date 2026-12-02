@@ -78,6 +78,12 @@ function M.setup()
 		end
 	end
 
+	for name, color in pairs(colors) do
+		styles["bg_" .. name] = {
+			bg = color,
+		}
+	end
+
 	for name, style in pairs(styles) do
 		vim.api.nvim_set_hl(
 			0,
