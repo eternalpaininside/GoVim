@@ -59,6 +59,7 @@ local function result_table(run)
 		type = "table",
 		id = "measurements",
 
+		row_separators = true,
 		rows = run.parser.results,
 		row_id = "id",
 
@@ -108,6 +109,33 @@ local function result_table(run)
 	}
 end
 
+
+local function log_color(line)
+	local value = vim.trim(line)
+
+	if value == "PASS"
+		or value:match("^ok%s+") then
+		return "green"
+	end
+
+	if value == "FAIL"
+		or value:match("^FAIL%s+")
+		or value:match("^--- FAIL:")
+		or value:match("^panic:") then
+		return "red"
+	end
+
+	if value:match("^Benchmark") then
+		return "cyan"
+	end
+
+	if value:match("^%?%s+") then
+		return "yellow"
+	end
+
+	return "text"
+end
+
 local function append_lines(
 	components, lines, prefix, color
 )
@@ -116,7 +144,10 @@ local function append_lines(
 			type = "text",
 			id = prefix .. ":" .. index,
 			text = "  " .. line,
-			color = color or "text",
+
+			color = type(color) == "function"
+				and color(line)
+				or color or "text",
 		}
 	end
 end
@@ -181,7 +212,7 @@ function M.formatted(state)
 		components,
 		run.parser.messages,
 		"message",
-		"muted"
+		log_color
 	)
 
 	append_lines(
@@ -198,6 +229,8 @@ function M.formatted(state)
 
 	if not session:is_running()
 		and session.status ~= "pending" then
+		components[#components + 1] = space()
+		components[#components + 1] = separator()
 		components[#components + 1] = space()
 
 		components[#components + 1] =
@@ -292,12 +325,11 @@ function M.components(state)
 					color = state.mode == "raw"
 						and "cyan" or "muted",
 				},
-				space(),
-				separator(),
-				space(),
 			},
 		},
 
+		space(),
+		separator(),
 		space(),
 	}
 

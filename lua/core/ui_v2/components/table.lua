@@ -861,7 +861,7 @@ function M.render(doc, component, screen)
 		return
 	end
 
-	for _, item in ipairs(rows) do
+	for index, item in ipairs(rows) do
 		render_row(
 			doc,
 			interactive,
@@ -870,6 +870,11 @@ function M.render(doc, component, screen)
 			gap,
 			item
 		)
+
+		if component.row_separators
+			and index < #rows then
+			doc:separator("row_separator")
+		end
 	end
 end
 

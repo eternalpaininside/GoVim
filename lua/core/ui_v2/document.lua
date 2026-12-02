@@ -179,10 +179,10 @@ function Document:space(count)
 	end
 end
 
-function Document:separator()
+function Document:separator(color)
 	self:add(
 		string.rep("─", self.width),
-		{ color = "separator" }
+		{ color = colore or "separator" }
 	)
 end
 

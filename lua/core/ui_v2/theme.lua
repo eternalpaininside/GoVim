@@ -5,6 +5,7 @@ M.colors = {
 	surface = "#24283b",
 	selected = "#292e42",
 	border = "#414868",
+	row_separator = "#292e42",
 
 	text = "#c0caf5",
 	muted = "#565f89",
