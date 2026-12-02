@@ -2,9 +2,8 @@ local M = {}
 
 local ui = require("core.ui_v2")
 local runner = require("go_tools.benchmark.runner")
-local execution_tab = require(
-	"go_tools.benchmark.ui.execution"
-)
+local execution_tab = require("go_tools.benchmark.ui.execution")
+local overview_tab = require("go_tools.benchmark.ui.overview")
 
 function M.open(options)
 	local application
@@ -102,6 +101,7 @@ function M.open(options)
 
 		tabs = {
 			execution_tab.tab(state, callbacks),
+			overview_tab.tab(state),
 		},
 
 		on_close = function()
