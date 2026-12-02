@@ -3,6 +3,9 @@ local M = {}
 local ui = require("core.ui_v2")
 local overview = require("go_tools.statistics.ui.overview")
 local browser = require("go_tools.statistics.ui.browser")
+local history = require("go_tools.statistics.history")
+local history_tab = require("go_tools.statistics.ui.history_tab")
+local comparison = require("go_tools.statistics.ui.comparison")
 
 local function jump(path, row, col, context)
 	local absolute = vim.fs.joinpath(
@@ -59,8 +62,42 @@ function M.open(result)
 	end
 
 
+	local session = {}
+
 	local callbacks = {
 		jump = jump,
+
+		compare = function(entry, context, done)
+			comparison.select(
+				result.root,
+				session,
+				entry,
+				context,
+				done
+			)
+		end,
+
+		open_snapshot = function(entry, context)
+			local snapshot, err = history.load(entry)
+
+			if not snapshot then
+				vim.notify(
+					err or "Cannot load snapshot",
+					vim.log.levels.ERROR
+				)
+				return
+			end
+
+			context.application:close()
+
+			if vim.api.nvim_win_is_valid(context.source_win) then
+				vim.api.nvim_set_current_win(
+					context.source_win
+				)
+			end
+
+			M.open(snapshot)
+		end,
 	}
 
 	return ui.application({
@@ -93,6 +130,9 @@ function M.open(result)
 				"Files",
 				callbacks
 			),
+
+			comparison.tab(result, session),
+			history_tab.tab(result, callbacks),
 		},
 	})
 end
