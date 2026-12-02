@@ -9,6 +9,7 @@ local functions = require("go_tools.pprof.ui.functions")
 local raw = require("go_tools.pprof.ui.raw")
 local source = require("go_tools.pprof.source")
 local source_tab = require("go_tools.pprof.ui.source")
+local history_tab = require("go_tools.pprof.ui.history_tab")
 
 function M.open(benchmark, output, context)
 	local metadata, rows = parser.parse(output)
@@ -32,6 +33,65 @@ function M.open(benchmark, output, context)
 	}
 
 	local callbacks = {}
+
+
+	local function load_profile(context, target_tab)
+		if session.switching
+			or not application
+			or not application:valid() then
+			return false
+		end
+
+		session.switching = true
+
+		require("go_tools.pprof").analyze(
+			context,
+
+			function(new_output, new_context)
+				session.switching = false
+
+				if not new_output
+					or not application:valid() then
+					return
+				end
+
+				local new_metadata, new_rows =
+					parser.parse(new_output)
+
+				session.benchmark =
+					new_context.benchmark
+
+				session.output = new_output
+				session.context = new_context
+				session.metadata = new_metadata
+				session.rows = new_rows
+
+				session.source_request =
+					session.source_request + 1
+
+				session.source = nil
+				session.source_error = nil
+				session.source_loading = false
+
+				if target_tab then
+					application:switch(target_tab)
+				end
+
+				application:render()
+				application.screen:focus()
+
+				if target_tab then
+					require("core.ui_v2.navigation").first(application.screen)
+				end
+			end
+		)
+
+		return true
+	end
+
+	callbacks.load_profile = function(profile)
+		return load_profile(profile, "overview")
+	end
 
 	callbacks.source = function(row)
 		if not application or not application:valid() then
@@ -92,7 +152,7 @@ function M.open(benchmark, output, context)
 			footer = footer .. " | m Metric"
 		end
 
-		return footer .. " | q Close"
+		return footer .. "| C Settings | q Close"
 	end
 
 	application = ui.application({
@@ -107,6 +167,12 @@ function M.open(benchmark, output, context)
 			or "raw",
 
 		actions = {
+			C = {
+				handler = function()
+					require("go_tools.pprof.config").open()
+					return true
+				end,
+			},
 			m = {
 				handler = function(_, ctx)
 					if session.switching then
@@ -166,6 +232,7 @@ function M.open(benchmark, output, context)
 			functions.tab(session, callbacks),
 			source_tab.tab(session, callbacks),
 			raw.tab(session, callbacks),
+			history_tab.tab(session, callbacks)
 		},
 	})
 	return application

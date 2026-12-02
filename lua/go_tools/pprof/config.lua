@@ -1,7 +1,7 @@
 local core = require("core.config")
 local storage = require("core.config.storage")
-local settings = require("core.ui.settings")
-local adapter = require("core.ui.settings.adapter")
+local settings = require("core.ui_v2.settings")
+local adapter = require("core.ui_v2.settings.adapter")
 
 local units = {
 	ns = true,

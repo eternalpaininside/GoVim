@@ -187,6 +187,26 @@ local function get_size(profile)
 	)
 end
 
+M.get_size = get_size
+M.format_size = format_size
+
+function M.remove(profile)
+	if not profile or not profile.directory then
+		return false, "Invalid profile"
+	end
+
+	local result = vim.fn.delete(
+		profile.directory,
+		"rf"
+	)
+
+	if result ~= 0 then
+		return false, "Cannot delete profile"
+	end
+
+	return true
+end
+
 -- Picker
 
 local function select_profile(title, callback)
