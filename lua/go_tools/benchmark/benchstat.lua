@@ -55,54 +55,6 @@ local function get_results(path)
 	return results
 end
 
-local function select_result(title, callback, exclude)
-	local items = {}
-
-	for _, result in ipairs(get_results()) do
-		if result.path ~= exclude then
-			table.insert(items, {
-				text = result.name,
-				file = result.path,
-				result = result,
-			})
-		end
-	end
-
-	if #items == 0 then
-		notify("No saved benchmark results", vim.log.levels.WARN)
-		return
-	end
-
-	Snacks.picker.pick({
-		title = title,
-		items = items,
-
-		format = function(item)
-			return {
-				{ item.result.name, "Normal" },
-				{ "  " },
-				{
-					os.date(
-						"%d.%m.%Y %H:%M",
-						item.result.time
-					),
-					"Comment",
-				},
-			}
-		end,
-
-		preview = "file",
-
-		confirm = function(picker, item)
-			picker:close()
-
-			if item then
-				callback(item.result)
-			end
-		end,
-	})
-end
-
 function M.save()
 	local source = require("go_tools.benchmark").get_last_result()
 
@@ -162,81 +114,6 @@ function M.save()
 		end
 
 		save()
-	end)
-end
-
-function M.compare()
-	if vim.fn.executable("benchstat") ~= 1 then
-		notify(
-			"benchstat not found",
-			vim.log.levels.ERROR
-		)
-		return
-	end
-
-	select_result("Select baseline", function(baseline)
-		select_result("Select comparison", function(candidate)
-			require("go_tools.benchmark.benchstat_view").open(
-				baseline,
-				candidate
-			)
-		end, baseline.path)
-	end)
-end
-
-function M.history()
-	select_result("Benchmark history", function(result)
-		local lines = vim.fn.readfile(result.path)
-
-		local win = Snacks.win({
-			position = "float",
-			width = 0.85,
-			height = 0.75,
-
-			border = "rounded",
-			title = " " .. result.name .. " ",
-			title_pos = "center",
-
-			wo = {
-				number = false,
-				relativenumber = false,
-				wrap = false,
-				signcolumn = "no",
-			},
-		})
-
-		vim.bo[win.buf].modifiable = true
-
-		vim.api.nvim_buf_set_lines(
-			win.buf,
-			0,
-			-1,
-			false,
-			lines
-		)
-
-		vim.bo[win.buf].modifiable = false
-	end)
-end
-
-function M.delete()
-	select_result("Delete benchmark result", function(result)
-		vim.ui.select({
-			"Delete",
-			"Cancel",
-		}, {
-			prompt = "Delete " .. result.name .. "?",
-		}, function(choice)
-			if choice ~= "Delete" then
-				return
-			end
-
-			if vim.fn.delete(result.path) == 0 then
-				notify("Deleted: " .. result.name)
-			else
-				notify("Cannot delete result", vim.log.levels.ERROR)
-			end
-		end)
 	end)
 end
 

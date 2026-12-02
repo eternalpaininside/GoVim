@@ -473,7 +473,6 @@ map("n", "<leader>gs", function()
 	require("go_tools.gotests").toggle()
 end, { desc = "Toggle Go test file" })
 
--- Run benchmark under cursor
 map("n", "<leader>br", function()
 	require("go_tools.benchmark").run()
 end, { desc = "Run benchmark" })
@@ -486,17 +485,21 @@ map("n", "<leader>bg", function()
 	require("go_tools.benchmark").generate()
 end, { desc = "Generate Go benchmark" })
 
+map("n", "<leader>bb", function()
+	require("go_tools.benchmark").open("execution")
+end, { desc = "Open Benchmark" })
+
 map("n", "<leader>bc", function()
-	require("go_tools.benchmark").configure()
-end, { desc = "Benchmark configuration" })
+	require("go_tools.benchmark").open("comparison")
+end, { desc = "Compare benchmarks" })
 
 map("n", "<leader>bh", function()
-	require("go_tools.benchmark.benchstat").history()
+	require("go_tools.benchmark").open("history")
 end, { desc = "Benchmark history" })
 
-map("n", "<leader>bD", function()
-	require("go_tools.benchmark.benchstat").delete()
-end, { desc = "Delete benchmark result" })
+map("n", "<leader>bC", function()
+	require("go_tools.benchmark").configure()
+end, { desc = "Benchmark settings" })
 
 map("n", "<leader>bp", function()
 	require("go_tools.pprof").open()

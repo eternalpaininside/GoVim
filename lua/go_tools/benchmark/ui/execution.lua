@@ -393,6 +393,19 @@ function M.tab(state, callbacks)
 			r = {
 				handler = callbacks.rerun,
 			},
+
+			s = {
+				handler = function()
+					if state.run.session.status ~= "completed"
+						or not state.run.saved then
+						return false
+					end
+
+					require("go_tools.benchmark.benchstat").save()
+
+					return false
+				end,
+			},
 		},
 
 		footer = function()
@@ -403,7 +416,16 @@ function M.tab(state, callbacks)
 			elseif state.run.session.status == "stopping" then
 				footer = footer .. " | Stopping..."
 			else
-				footer = footer .. " | r Rerun"
+				footer = footer .. (
+					state.run.session.status == "pending"
+					and " | r Run"
+					or " | r Rerun"
+				)
+
+				if state.run.session.status == "completed"
+					and state.run.saved then
+					footer = footer .. " | s Save"
+				end
 			end
 
 			return footer
