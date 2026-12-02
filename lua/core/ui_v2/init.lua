@@ -14,7 +14,7 @@ end
 
 function M.settings(options)
 	return require(
-		"core.ui.settings"
+		"core.ui_v2.settings"
 	).open(options)
 end
 

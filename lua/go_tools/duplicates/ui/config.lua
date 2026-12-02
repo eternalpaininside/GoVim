@@ -1,9 +1,8 @@
 local M = {}
 
 local config = require("go_tools.duplicates.config")
-local settings = require("core.ui.settings")
-local adapter = require("core.ui.settings.adapter")
-
+local ui = require("core.ui_v2")
+local adapter = require("core.ui_v2.settings.adapter")
 local categories = {
 	{
 		id = "detection",
@@ -285,20 +284,20 @@ local function parse_percentage(input)
 end
 
 function M.open()
-    return settings.open(adapter.nested({
-        title = "Duplicate Detection Settings",
-        config = config,
-        categories = categories,
-        rules = config.schema(),
+	return ui.settings(adapter.nested({
+		title = "Duplicate Detection Settings",
 
-        overrides = {
-            ["detection.threshold"] = {
-                format = format_percentage,
-                parse = parse_percentage,
-            },
-        },
-    }))
+		config = config,
+		categories = categories,
+		rules = config.schema(),
+
+		overrides = {
+			["detection.threshold"] = {
+				format = format_percentage,
+				parse = parse_percentage,
+			},
+		},
+	}))
 end
 
 return M
-
