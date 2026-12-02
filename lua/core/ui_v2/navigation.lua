@@ -65,87 +65,54 @@ function M.move(screen, direction, count)
 	local rows = document.selectable
 
 	if #rows == 0 then
-		move_normal(screen, direction, count)
 		return
 	end
 
 	local current = screen.window:cursor()[1]
-	local view = vim.api.nvim_win_call(
-		screen.window.win,
-		function()
-			return vim.fn.winsaveview()
-		end
-	)
-
-	local height = screen.window:size().height
-
-	local bottom = math.min(
-		#document.lines,
-		view.topline + height - 1
-	)
-
-	if current < view.topline or current > bottom then
-		screen.window:set_cursor(
-			math.max(
-				view.topline,
-				math.min(current, bottom)
-			),
-			0
-		)
-
-		current = screen.window:cursor()[1]
-	end
-
-	local first = rows[1]
-	local last = rows[#rows]
-
 	local target
 
 	if direction > 0 then
-		if current < first or current >= last then
-			move_normal(screen, direction, count)
-		else
-			for index, row in ipairs(rows) do
-				if row > current then
-					target = rows[
-					math.min(
-						#rows,
-						index + count - 1
-					)
-					]
-
-					break
-				end
+		for index, row in ipairs(rows) do
+			if row > current then
+				target = rows[
+				math.min(#rows, index + count - 1)
+				]
+				break
 			end
 		end
+
+		target = target or rows[#rows]
 	else
-		if current > last or current <= first then
-			move_normal(screen, direction, count)
-		else
-			for index = #rows, 1, -1 do
-				if rows[index] < current then
-					target = rows[
-					math.max(
-						1,
-						index - count + 1
-					)
-					]
-
-					break
-				end
+		for index = #rows, 1, -1 do
+			if rows[index] < current then
+				target = rows[
+				math.max(1, index - count + 1)
+				]
+				break
 			end
 		end
+
+		target = target or rows[1]
 	end
 
-	if target then
-		screen.window:set_cursor(target, 0)
-	end
+	screen.window:set_cursor(target, 0)
 
+	if direction < 0 and target == rows[1] then
+		reveal_header(screen)
+	end
 	M.cursor_changed(screen)
 end
 
 function M.first(screen)
-	screen.window:set_cursor(1, 0)
+	local target = 1
+
+	if is_selectable_mode(screen) then
+		target = screen.document
+			and screen.document:first_selectable()
+			or 1
+	end
+
+	screen.window:set_cursor(target, 0)
 
 	reveal_header(screen)
 	M.cursor_changed(screen)
@@ -158,8 +125,15 @@ function M.last(screen)
 		return
 	end
 
+	local target = #document.lines
+
+	if is_selectable_mode(screen) then
+		local rows = document.selectable
+		target = rows[#rows] or 1
+	end
+
 	screen.window:set_cursor(
-		math.max(1, #document.lines),
+		math.max(1, target),
 		0
 	)
 
@@ -212,6 +186,15 @@ function M.restore(screen, saved)
 			target = document:first_selectable()
 		else
 			target = saved.cursor[1]
+		end
+	end
+
+	if is_selectable_mode(screen) then
+		local row = target
+			and document:get_row(target)
+
+		if not row or not row.selectable then
+			target = document:first_selectable()
 		end
 	end
 

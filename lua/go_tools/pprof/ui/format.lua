@@ -30,13 +30,14 @@ end
 function M.metric(label, value, color)
 	return {
 		type = "segments",
+		id = "metric:" .. label,
+		selectable = true,
 
 		items = {
 			{
 				text = "  "
 					.. document.fit(label, 14)
 					.. " : ",
-
 				color = "muted",
 			},
 			{
