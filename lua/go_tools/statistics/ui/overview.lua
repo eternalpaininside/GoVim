@@ -406,6 +406,7 @@ function M.tab(result, callbacks)
 	return {
 		id = "overview",
 		label = "Overview",
+		navigation = "free",
 
 		data = {
 			load = function()

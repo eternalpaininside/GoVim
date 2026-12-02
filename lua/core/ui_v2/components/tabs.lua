@@ -16,6 +16,7 @@ local function find_index(tabs, id)
 	end
 end
 
+
 local function switch_tab(component, tabs, state, screen, index)
 	local target = tabs[index]
 
@@ -32,29 +33,16 @@ local function switch_tab(component, tabs, state, screen, index)
 
 	screen:render()
 
+	if component.on_change then
+		component.on_change(target.id, screen)
+	end
+
 	local saved = state.positions[target.id]
 
 	if saved then
 		screen:restore_view(saved)
 	else
-		local row = screen.document:find(
-			component.id .. ":tab:" .. target.id
-		)
-
-		local selected
-
-		for _, candidate in ipairs(screen.document.selectable) do
-			if row and candidate > row then
-				selected = candidate
-				break
-			end
-		end
-
-		screen.window:set_cursor(selected or row or 1, 0)
-	end
-
-	if component.on_change then
-		component.on_change(target.id, screen)
+		navigation.first(screen)
 	end
 
 	return true
@@ -269,6 +257,10 @@ function M.render(doc, component, screen)
 
 	local index = find_index(tabs, state.active)
 	local active = tabs[index]
+
+	if active.navigation then
+		screen.options.navigation = active.navigation
+	end
 
 	local renderer = require("core.ui_v2.renderer")
 

@@ -194,6 +194,7 @@ local function render_stacked(doc, component, items, total)
 		previous = position
 	end
 
+	doc:segments(segments)
 	doc:space(1)
 
 	local columns = math.max(

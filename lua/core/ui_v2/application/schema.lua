@@ -194,6 +194,16 @@ local function validate_components(components, path)
 	end
 end
 
+local function validate_navigation(value, path)
+	expect(
+		value == nil
+		or value == "free"
+		or value == "selectable",
+		path,
+		"Expected free or selectable"
+	)
+end
+
 local function validate_tab(tab, path)
 	expect(
 		type(tab) == "table",
@@ -213,6 +223,11 @@ local function validate_tab(tab, path)
 		tab.components,
 		path .. ".components"
 	)
+
+	validate_navigation(
+		tab.navigation,
+		path .. ".navigation"
+	)
 end
 
 function M.validate(options)
@@ -220,6 +235,11 @@ function M.validate(options)
 		type(options) == "table",
 		"application",
 		"Expected application options"
+	)
+
+	validate_navigation(
+		options.navigation,
+		"application.navigation"
 	)
 
 	optional(

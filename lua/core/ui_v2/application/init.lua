@@ -128,21 +128,21 @@ function Application:switch(id)
 end
 
 function Application:enter(tab, node)
-    if not tab.hierarchy then
-        return false
-   end
+	if not tab.hierarchy then
+		return false
+	end
 
-    local entered = tab.hierarchy:enter(
-        node,
-        self.screen:save_view()
-    )
+	local entered = tab.hierarchy:enter(
+		node,
+		self.screen:save_view()
+	)
 
-    if entered then
-        self:render()
-        navigation.first_selectable(self.screen)
-    end
+	if entered then
+		self:render()
+		navigation.first_selectable(self.screen)
+	end
 
-    return entered
+	return entered
 end
 
 function Application:back(tab)
@@ -570,6 +570,10 @@ function Application:open()
 		tabs[#tabs + 1] = {
 			id = definition.id,
 			label = definition.label,
+
+			navigation = definition.navigation
+				or self.options.navigation
+				or "free",
 
 			components = function()
 				return self:components(tab)

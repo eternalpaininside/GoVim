@@ -2,6 +2,7 @@ local M = {}
 
 local ui = require("core.ui_v2")
 local overview = require("go_tools.statistics.ui.overview")
+local browser = require("go_tools.statistics.ui.browser")
 
 local function jump(path, row, col, context)
 	local absolute = vim.fs.joinpath(
@@ -57,6 +58,11 @@ function M.open(result)
 		return
 	end
 
+
+	local callbacks = {
+		jump = jump,
+	}
+
 	return ui.application({
 		title = "Project Statistics",
 		filetype = "project-statistics",
@@ -72,9 +78,21 @@ function M.open(result)
 		},
 
 		tabs = {
-			overview.tab(result, {
-				jump = jump,
-			}),
+			overview.tab(result, callbacks),
+
+			browser.tab(
+				result,
+				"packages",
+				"Packages",
+				callbacks
+			),
+
+			browser.tab(
+				result,
+				"files",
+				"Files",
+				callbacks
+			),
 		},
 	})
 end
