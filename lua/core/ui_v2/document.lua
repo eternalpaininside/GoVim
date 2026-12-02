@@ -182,7 +182,7 @@ end
 function Document:separator(color)
 	self:add(
 		string.rep("─", self.width),
-		{ color = colore or "separator" }
+		{ color = color or "separator" }
 	)
 end
 

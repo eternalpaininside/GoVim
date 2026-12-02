@@ -37,6 +37,7 @@ function M.start(session, options)
 			env = options.env,
 
 			text = true,
+			detach = true,
 
 			stdout = on_output("stdout"),
 			stderr = on_output("stderr"),
@@ -76,11 +77,19 @@ function M.stop(session)
 		return false
 	end
 
-	local ok, err = pcall(function()
-		session.process:kill(15)
-	end)
+	local pid = session.process.pid
+
+	local ok, result, err = pcall(
+		vim.uv.kill,
+		-pid,
+		15
+	)
 
 	if not ok then
+		return false, tostring(result)
+	end
+
+	if result == nil then
 		return false, tostring(err)
 	end
 

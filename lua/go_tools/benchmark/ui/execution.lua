@@ -65,15 +65,35 @@ local function result_table(run)
 
 		columns = {
 			{
-				key = "name",
+				key = "benchmark",
 				label = "BENCHMARK",
 				flex = 1,
+			},
+			{
+				key = "cpu",
+				label = "CPU",
+				width = 6,
+				align = "right",
+				color = "purple",
+			},
+			{
+				key = "repetition",
+				label = "RUN",
+				width = 8,
+				align = "right",
+				color = "cyan",
+
+				format = function(value)
+					return tostring(value)
+						.. "/"
+						.. tostring(run.settings.count)
+				end,
 			},
 			{
 				key = "iterations",
 				label = "ITERATIONS",
 				width = 14,
-				align = "right",
+				alight = "right",
 			},
 			{
 				key = "ns",
@@ -376,8 +396,10 @@ function M.tab(state, callbacks)
 		footer = function()
 			local footer = "m Mode"
 
-			if state.run.session:is_running() then
+			if state.run.session.status == "running" then
 				footer = footer .. " | x Stop"
+			elseif state.run.session.status == "stopping" then
+				footer = footer .. " | Stopping..."
 			else
 				footer = footer .. " | r Rerun"
 			end

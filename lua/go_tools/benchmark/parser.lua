@@ -6,6 +6,7 @@ function Parser.new()
 		metadata = {},
 		results = {},
 		messages = {},
+		repetitions = {},
 	}, Parser)
 end
 
@@ -47,6 +48,18 @@ function Parser:parse(line)
 		end
 
 		if next(result.metrics) then
+			local benchmark, cpu = name:match(
+				"^(.-)%-(%d+)$"
+			)
+
+			result.benchmark = benchmark or name
+			result.cpu = tonumber(cpu) or 1
+
+			self.repetitions[name] =
+				(self.repetitions[name] or 0) + 1
+
+			result.repetition = self.repetitions[name]
+
 			self.results[#self.results + 1] = result
 
 			return "result", result
