@@ -104,7 +104,7 @@ local function select_result(title, callback, exclude)
 end
 
 function M.save()
-	local source = require("benchmark").get_last_result()
+	local source = require("go_tools.benchmark").get_last_result()
 
 	if vim.fn.filereadable(source) ~= 1 then
 		notify(
@@ -176,7 +176,7 @@ function M.compare()
 
 	select_result("Select baseline", function(baseline)
 		select_result("Select comparison", function(candidate)
-			require("benchmark.benchstat_view").open(
+			require("go_tools.benchmark.benchstat_view").open(
 				baseline,
 				candidate
 			)

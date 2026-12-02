@@ -475,36 +475,36 @@ end, { desc = "Toggle Go test file" })
 
 -- Run benchmark under cursor
 map("n", "<leader>br", function()
-	require("benchmark").run()
+	require("go_tools.benchmark").run()
 end, { desc = "Run benchmark" })
 
 map("n", "<leader>ba", function()
-	require("benchmark").run_all()
+	require("go_tools.benchmark").run_all()
 end, { desc = "Run all benchmarks" })
 
 map("n", "<leader>bg", function()
-	require("benchmark").generate()
+	require("go_tools.benchmark").generate()
 end, { desc = "Generate Go benchmark" })
 
 map("n", "<leader>bc", function()
-	require("benchmark").configure()
+	require("go_tools.benchmark").configure()
 end, { desc = "Benchmark configuration" })
 
 -- Benchmark comparison
 map("n", "<leader>bs", function()
-	require("benchmark.benchstat").save()
+	require("go_tools.benchmark.benchstat").save()
 end, { desc = "Save benchmark result" })
 
 map("n", "<leader>bd", function()
-	require("benchmark.benchstat").compare()
+	require("go_tools.benchmark.benchstat").compare()
 end, { desc = "Compare benchmark results" })
 
 map("n", "<leader>bh", function()
-	require("benchmark.benchstat").history()
+	require("go_tools.benchmark.benchstat").history()
 end, { desc = "Benchmark history" })
 
 map("n", "<leader>bD", function()
-	require("benchmark.benchstat").delete()
+	require("go_tools.benchmark.benchstat").delete()
 end, { desc = "Delete benchmark result" })
 
 map("n", "<leader>bp", function()
