@@ -4,6 +4,9 @@ local ui = require("core.ui_v2")
 local runner = require("go_tools.benchmark.runner")
 local execution_tab = require("go_tools.benchmark.ui.execution")
 local overview_tab = require("go_tools.benchmark.ui.overview")
+local comparison_tab = require("go_tools.benchmark.ui.comparison")
+local benchstat = require("go_tools.benchmark.benchstat")
+local benchstat_parser = require("go_tools.benchmark.benchstat_parser")
 
 function M.open(options)
 	local application
@@ -12,9 +15,132 @@ function M.open(options)
 	local state = {
 		mode = "formatted",
 		run = runner.new(options),
+
+		comparison = {
+			mode = "formatted",
+
+			baseline = nil,
+			candidate = nil,
+
+			loading = false,
+			error = nil,
+
+			output = nil,
+			sections = {},
+
+			request = 0,
+		},
 	}
 
 	local callbacks = {}
+
+	local function compare()
+		local comparison = state.comparison
+
+		comparison.request = comparison.request + 1
+
+		local request = comparison.request
+
+		comparison.error = nil
+		comparison.output = nil
+		comparison.sections = {}
+		comparison.loading = false
+
+		if not comparison.baseline
+			or not comparison.candidate then
+			application:render()
+			return
+		end
+
+		comparison.loading = true
+
+		application:render()
+
+		benchstat.run(
+			comparison.baseline,
+			comparison.candidate,
+
+			function(result, err)
+				if not application:valid()
+					or request ~= comparison.request then
+					return
+				end
+
+				comparison.loading = false
+				comparison.error = err
+
+				if result then
+					comparison.output = result.output
+
+					comparison.metadata,
+					comparison.sections =
+						benchstat_parser.parse(result.output)
+				end
+
+				application:render()
+			end
+		)
+	end
+
+	local function select_result(field, title)
+		local comparison = state.comparison
+
+		local exclude = field == "baseline"
+			and comparison.candidate
+			or comparison.baseline
+
+		local items = {}
+
+		for _, result in ipairs(
+			benchstat.list(project_path)
+		) do
+			if not exclude
+				or result.path ~= exclude.path then
+				items[#items + 1] = result
+			end
+		end
+
+		if #items == 0 then
+			vim.notify(
+				"No available benchmark results",
+				vim.log.levels.WARN
+			)
+
+			return false
+		end
+
+		vim.ui.select(items, {
+			prompt = title,
+
+			format_item = function(item)
+				return item.name
+			end,
+		}, function(item)
+			if not item or not application:valid() then
+				return
+			end
+
+			comparison[field] = item
+
+			compare()
+		end)
+
+		return false
+	end
+
+	callbacks.baseline = function()
+		return select_result(
+			"baseline",
+			"Select baseline"
+		)
+	end
+
+	callbacks.candidate = function()
+		return select_result(
+			"candidate",
+			"Select target"
+		)
+	end
 
 	local function stop_timer()
 		if timer and not timer:is_closing() then
@@ -102,6 +228,7 @@ function M.open(options)
 		tabs = {
 			execution_tab.tab(state, callbacks),
 			overview_tab.tab(state),
+			comparison_tab.tab(state, callbacks),
 		},
 
 		on_close = function()

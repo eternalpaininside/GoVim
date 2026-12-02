@@ -9,8 +9,8 @@ local function notify(message, level)
 	})
 end
 
-local function get_project()
-	local file = vim.api.nvim_buf_get_name(0)
+local function get_project(path)
+	local file = path or vim.api.nvim_buf_get_name(0)
 
 	local root = vim.fs.root(file, {
 		"go.work",
@@ -21,8 +21,8 @@ local function get_project()
 	return root or vim.fn.getcwd()
 end
 
-local function get_directory()
-	local project = get_project()
+local function get_directory(path)
+	local project = get_project(path)
 	local hash = vim.fn.sha256(project)
 
 	local directory = storage .. "/" .. hash
@@ -32,8 +32,8 @@ local function get_directory()
 	return directory
 end
 
-local function get_results()
-	local directory = get_directory()
+local function get_results(path)
+	local directory = get_directory(path)
 	local results = {}
 
 	for name, kind in vim.fs.dir(directory) do
@@ -238,6 +238,40 @@ function M.delete()
 			end
 		end)
 	end)
+end
+
+function M.list(path)
+    return get_results(path)
+end
+
+function M.run(baseline, candidate, callback)
+    if vim.fn.executable("benchstat") ~= 1 then
+        callback(nil, "benchstat not found")
+        return
+    end
+
+    vim.system({
+        "benchstat",
+        "Before=" .. baseline.path,
+        "After=" .. candidate.path,
+    }, {
+        text = true,
+    }, function(result)
+        vim.schedule(function()
+            if result.code ~= 0 then
+                callback(
+                    nil,
+                    result.stderr or "Comparison failed"
+                )
+                return
+            end
+
+            callback({
+                output = result.stdout or "",
+                stderr = result.stderr or "",
+            })
+        end)
+    end)
 end
 
 return M
