@@ -266,4 +266,21 @@ function M.configure()
 	return config.open()
 end
 
+function M.open(tab)
+	local file = vim.api.nvim_buf_get_name(0)
+
+	local cwd = file ~= ""
+		and vim.fs.dirname(file)
+		or vim.fn.getcwd()
+
+	return require(
+		"go_tools.benchmark.ui.application"
+	).open({
+		pattern = ".",
+		cwd = cwd,
+		autostart = false,
+		active = tab or "history",
+	})
+end
+
 return M

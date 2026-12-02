@@ -490,15 +490,6 @@ map("n", "<leader>bc", function()
 	require("go_tools.benchmark").configure()
 end, { desc = "Benchmark configuration" })
 
--- Benchmark comparison
-map("n", "<leader>bs", function()
-	require("go_tools.benchmark.benchstat").save()
-end, { desc = "Save benchmark result" })
-
-map("n", "<leader>bd", function()
-	require("go_tools.benchmark.benchstat").compare()
-end, { desc = "Compare benchmark results" })
-
 map("n", "<leader>bh", function()
 	require("go_tools.benchmark.benchstat").history()
 end, { desc = "Benchmark history" })

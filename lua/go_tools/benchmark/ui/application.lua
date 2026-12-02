@@ -7,8 +7,10 @@ local overview_tab = require("go_tools.benchmark.ui.overview")
 local comparison_tab = require("go_tools.benchmark.ui.comparison")
 local benchstat = require("go_tools.benchmark.benchstat")
 local benchstat_parser = require("go_tools.benchmark.benchstat_parser")
+local history_tab = require("go_tools.benchmark.ui.history")
 
 function M.open(options)
+	local project_path = options.cwd
 	local application
 	local timer = vim.uv.new_timer()
 
@@ -142,6 +144,74 @@ function M.open(options)
 		)
 	end
 
+	local function select_history_result(field, result)
+		if not result then
+			return false
+		end
+
+		local comparison = state.comparison
+
+		local opposite = field == "baseline"
+			and "candidate" or "baseline"
+
+		if comparison[opposite]
+			and comparison[opposite].path == result.path then
+			comparison[opposite] = nil
+		end
+
+		comparison[field] = result
+
+		application:switch("comparison")
+		compare()
+
+		return false
+	end
+
+	callbacks.history_baseline = function(result)
+		return select_history_result("baseline", result)
+	end
+
+	callbacks.history_candidate = function(result)
+		return select_history_result("candidate", result)
+	end
+
+	callbacks.history_delete = function(result)
+		if not result then
+			return false
+		end
+
+		vim.ui.select({ "Cancel", "Delete" }, {
+			prompt = "Delete " .. result.name .. "?",
+		}, function(choice)
+			if choice ~= "Delete"
+				or not application:valid() then
+				return
+			end
+
+			if vim.fn.delete(result.path) ~= 0 then
+				vim.notify(
+					"Cannot delete result",
+					vim.log.levels.ERROR
+				)
+				return
+			end
+
+			for _, field in ipairs({
+				"baseline", "candidate",
+			}) do
+				local selected = state.comparison[field]
+
+				if selected and selected.path == result.path then
+					state.comparison[field] = nil
+				end
+			end
+
+			compare()
+		end)
+
+		return false
+	end
+
 	local function stop_timer()
 		if timer and not timer:is_closing() then
 			timer:stop()
@@ -211,7 +281,7 @@ function M.open(options)
 		width = 0.95,
 		height = 0.9,
 
-		active = "execution",
+		active = options.active or "execution",
 
 		actions = {
 			C = {
@@ -229,6 +299,7 @@ function M.open(options)
 			execution_tab.tab(state, callbacks),
 			overview_tab.tab(state),
 			comparison_tab.tab(state, callbacks),
+			history_tab.tab(state, callbacks)
 		},
 
 		on_close = function()
@@ -243,7 +314,9 @@ function M.open(options)
 		end,
 	})
 
-	start()
+	if options.autostart ~= false then
+		start()
+	end
 
 	return application
 end
