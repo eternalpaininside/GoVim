@@ -10,31 +10,6 @@ local M = {}
 
 local comparison_sessions = {}
 
-local function restore_comparison(root, result)
-	if not result then
-		return nil
-	end
-
-	local baseline
-	local candidate
-
-	for _, entry in ipairs(history.list(root)) do
-		if entry.id == result.baseline.id then
-			baseline = entry
-		end
-
-		if entry.id == result.candidate.id then
-			candidate = entry
-		end
-	end
-
-	if not baseline or not candidate then
-		return nil
-	end
-
-	return comparison.build(baseline, candidate)
-end
-
 local sort_modes = {
 	{ label = "Name",                 value = "name" },
 	{ label = "Coverage ascending",   value = "coverage_asc" },
@@ -550,6 +525,32 @@ local function history_compare(a, b, mode)
 	return a.id > b.id
 end
 
+local function build_history_points(entries, latest)
+	local points = {}
+
+	if not latest then
+		return points
+	end
+
+	for _, entry in ipairs(entries) do
+		if entry.scope == "project"
+			and entry.module == latest.module
+			and entry.root == latest.root
+			and entry.stats.statements > 0 then
+			points[#points + 1] = {
+				value = entry.stats.percent,
+
+				label = os.date(
+					"%d.%m %H:%M",
+					entry.saved_at
+				),
+			}
+		end
+	end
+
+	return points
+end
+
 local function history_components(context, session)
 	local entries = context.data or {}
 	local chronological = vim.list_extend({}, entries)
@@ -574,84 +575,163 @@ local function history_components(context, session)
 			end
 		end
 	end
+
+	local points = build_history_points(
+		chronological,
+		latest
+	)
+
+	local change
+
+	if #points >= 2 then
+		change = points[#points].value
+			- points[1].value
+	end
+
 	local active = coverage.get_result(context.root)
 	return {
 		{ type = "heading", text = "COVERAGE HISTORY" },
 		{ type = "text",    text = "  Project: " .. (context.root and vim.fs.basename(context.root) or "N/A"), color = "muted" },
 		{
 			type = "cards",
-			columns = 3,
+			columns = 4,
+			large = true,
+
 			items = {
-				{ label = "Snapshots",      value = #entries,                                         color = "cyan" },
-				{ label = "Latest project", value = latest and format_percent(latest.stats) or "N/A", color = latest and coverage_color(latest.stats) or "muted" },
-				{ label = "Best project",   value = best and format_percent(best.stats) or "N/A",     color = best and coverage_color(best.stats) or "muted" },
-			}
-		},
-		{ type = "space" },
-		{
-			type = "table",
-			id = "snapshots",
-			source = "data",
-			sortable = true,
-			filterable = true,
-			reset_selection = true,
-			sort = "newest",
-			default_filter = "all",
-			sort_modes = history_sorts,
-			filter_modes = history_filters,
-			compare = history_compare,
-			filter = function(entry, mode)
-				if mode == "all" then return true end
-				if mode == "named" then return entry.name ~= nil and entry.name ~= "" end
-				return entry.scope == mode
-			end,
-			columns = {
 				{
-					key = "name",
-					label = "SNAPSHOT",
-					flex = 1,
-					value = function(entry)
-						return (active and active.history_id == entry.id and "● " or "  ") .. snapshot_name(entry)
-					end,
-					color = function(_, entry) return active and active.history_id == entry.id and "green" or "text" end
-				},
-				{ key = "scope",            label = "SCOPE",   width = 10 },
-				{ key = "stats.statements", label = "STMTS",   width = 10, align = "right" },
-				{ key = "stats.covered",    label = "COVERED", width = 10, align = "right", color = "green" },
-				{
-					key = "stats.percent",
-					label = "COVERAGE",
-					width = 12,
-					align = "right",
-					value = function(entry) return format_percent(entry.stats) end,
-					color = function(_, entry) return coverage_color(entry.stats) end
+					label = "Snapshots",
+					value = #entries,
+					color = "cyan",
 				},
 				{
-					key = "delta",
-					label = "DELTA",
-					width = 12,
-					align = "right",
-					value = function(entry)
-						return deltas[entry.id] and string.format("%+.2f pp", deltas[entry.id]) or
-							"N/A"
-					end,
-					color = function(_, entry)
-						local delta = deltas[entry.id]
-						if not delta or math.abs(delta) < 0.000001 then return "muted" end
-						return delta > 0 and "green" or "red"
-					end
+					label = "Latest project",
+
+					value = latest
+						and format_percent(latest.stats)
+						or "N/A",
+
+					color = latest
+						and coverage_color(latest.stats)
+						or "muted",
+				},
+				{
+					label = "Best project",
+
+					value = best
+						and format_percent(best.stats)
+						or "N/A",
+
+					color = "green",
+				},
+				{
+					label = "Coverage change",
+
+					value = change
+						and string.format("%+.2f", change)
+						or "N/A",
+
+					description = "Percentage points",
+
+					color = not change and "muted"
+						or change > 0 and "green"
+						or change < 0 and "red"
+						or "muted",
 				},
 			},
-			on_select = function(entry)
-				if not entry then return end
-				local report = coverage.load_history_report(entry)
-				if not report then return end
-				session.report = report
-				-- load(false) resets hierarchy; the window and other tabs stay alive.
-				context.application:load(context.application.tabs.report, false)
-				context.application:switch("report")
-			end,
 		},
+		{ type = "space" },
+
+		#points >= 2 and {
+			type = "chart",
+			title = "COVERAGE TREND",
+
+			points = points,
+
+			height = 8,
+			color = "cyan",
+
+			min = 0,
+			max = 100,
+
+			format = function(value)
+				return string.format("%.2f%%", value)
+			end,
+		} or {
+			type = "text",
+
+			text = "  At least two project snapshots are required",
+			color = "muted",
+		},
+
+		{ type = "space" },
+
+		{
+			type = "heading",
+			text = "SAVED SNAPSHOTS",
+		}, {
+		type = "table",
+		id = "snapshots",
+		source = "data",
+		sortable = true,
+		filterable = true,
+		reset_selection = true,
+		sort = "newest",
+		default_filter = "all",
+		sort_modes = history_sorts,
+		filter_modes = history_filters,
+		compare = history_compare,
+		filter = function(entry, mode)
+			if mode == "all" then return true end
+			if mode == "named" then return entry.name ~= nil and entry.name ~= "" end
+			return entry.scope == mode
+		end,
+		columns = {
+			{
+				key = "name",
+				label = "SNAPSHOT",
+				flex = 1,
+				value = function(entry)
+					return (active and active.history_id == entry.id and "● " or "  ") .. snapshot_name(entry)
+				end,
+				color = function(_, entry) return active and active.history_id == entry.id and "green" or "text" end
+			},
+			{ key = "scope",            label = "SCOPE",   width = 10 },
+			{ key = "stats.statements", label = "STMTS",   width = 10, align = "right" },
+			{ key = "stats.covered",    label = "COVERED", width = 10, align = "right", color = "green" },
+			{
+				key = "stats.percent",
+				label = "COVERAGE",
+				width = 12,
+				align = "right",
+				value = function(entry) return format_percent(entry.stats) end,
+				color = function(_, entry) return coverage_color(entry.stats) end
+			},
+			{
+				key = "delta",
+				label = "DELTA",
+				width = 12,
+				align = "right",
+				value = function(entry)
+					return deltas[entry.id] and string.format("%+.2f pp", deltas[entry.id]) or
+						"N/A"
+				end,
+				color = function(_, entry)
+					local delta = deltas[entry.id]
+					if not delta or math.abs(delta) < 0.000001 then return "muted" end
+					return delta > 0 and "green" or "red"
+				end
+			},
+		},
+		on_select = function(entry)
+			if not entry then return end
+			local report = coverage.load_history_report(entry)
+			if not report then return end
+			session.report = report
+			-- load(false) resets hierarchy; the window and other tabs stay alive.
+			context.application:load(context.application.tabs.report, false)
+			context.application:switch("report")
+		end,
+	},
 	}
 end
 
@@ -1301,8 +1381,8 @@ local function open_application(report, options)
 
 		tabs = {
 			report_definition,
-			history_tab(root, session),
 			comparison_tab(root, session),
+			history_tab(root, session),
 		},
 	})
 end
@@ -1332,13 +1412,17 @@ function M.open_comparison(result)
 end
 
 function M.open_settings()
-	local adapter = require("core.ui.settings.adapter")
+	local adapter = require(
+		"core.ui_v2.settings.adapter"
+	)
 
 	return ui.settings(adapter.nested({
 		title = "Coverage Settings",
+
 		config = config,
 		categories = config.schema,
 		descriptions = descriptions,
+
 		integer_numbers = true,
 	}))
 end

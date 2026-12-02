@@ -111,6 +111,7 @@ function M.open(options)
 			},
 			{
 				filetype = "govim-settings-content",
+				navigation = "selectable",
 
 				components = function()
 					return {
