@@ -174,6 +174,23 @@ end
 
 function M.formatted(state)
 	local run = state.run
+
+	if not run.session:is_running()
+		and not state.debug_printed
+		and #run.parser.results > 0 then
+		state.debug_printed = true
+
+		local statistics = require(
+			"go_tools.benchmark.statistics"
+		)
+
+		vim.schedule(function()
+			print(vim.inspect(
+				statistics.aggregate(run.parser.results)
+			))
+		end)
+	end
+
 	local session = run.session
 	local metadata = run.parser.metadata
 
