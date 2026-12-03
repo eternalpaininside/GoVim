@@ -328,6 +328,14 @@ function M.components(state, callbacks)
 		{ type = "space" },
 	}
 
+	if state.generation_error then
+		text(
+			components,
+			state.generation_error,
+			"red"
+		)
+	end
+
 	append(components, {
 		type = "form",
 
@@ -341,16 +349,10 @@ function M.components(state, callbacks)
 
 		submit_label = "Generate",
 
-		on_change = function(updated)
-			if type(updated) == "table" then
-				state.generation = vim.tbl_extend(
-					"force",
-					state.generation,
-					updated
-				)
-			end
-
+		on_change = function(key, value)
+			state.generation[key] = vim.deepcopy(value)
 			state.generation_error = nil
+
 			return true
 		end,
 
@@ -367,14 +369,13 @@ function M.components(state, callbacks)
 				updated
 			)
 
-			local tasks, report, err = create_plan(
-				state,
+			local tasks, err = planner.create(
+				interfaces.selected(state),
 				state.generation
 			)
 
-			if not tasks or not report.valid then
-				state.generation_error =
-					err or "Resolve validation errors"
+			if not tasks then
+				state.generation_error = err
 
 				screen:render()
 				return
@@ -387,15 +388,6 @@ function M.components(state, callbacks)
 	})
 
 	render_plan(components, state)
-
-	if state.generation_error then
-		text(
-			components,
-			state.generation_error,
-			"red"
-		)
-	end
-
 	return components
 end
 
