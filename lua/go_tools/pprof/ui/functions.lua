@@ -1,6 +1,7 @@
 local M = {}
 
 local format = require("go_tools.pprof.ui.format")
+local empty = require("go_tools.pprof.ui.empty")
 
 local function visible_rows(session)
 	local rows = {}
@@ -16,6 +17,10 @@ local function visible_rows(session)
 end
 
 function M.components(session, callbacks)
+	if not session.context then
+		return empty.components()
+	end
+
 	local rows = visible_rows(session)
 
 	return {

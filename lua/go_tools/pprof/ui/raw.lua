@@ -1,6 +1,12 @@
 local M = {}
 
+local empty = require("go_tools.pprof.ui.empty")
+
 function M.components(session)
+	if not session.context then
+		return empty.components()
+	end
+
 	local components = {
 		{
 			type = "heading",

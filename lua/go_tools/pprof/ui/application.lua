@@ -11,11 +11,21 @@ local source = require("go_tools.pprof.source")
 local source_tab = require("go_tools.pprof.ui.source")
 local history_tab = require("go_tools.pprof.ui.history_tab")
 
-function M.open(benchmark, output, context)
-	local metadata, rows = parser.parse(output)
-	local application
+function M.open(benchmark, output, context, options)
+	options = options or {}
 
+	local metadata, rows = {}, {}
+
+	if output then
+		metadata, rows = parser.parse(output)
+	end
+
+	local application
 	local session = {
+		cwd = options.cwd
+			or (context and context.cwd)
+			or vim.fn.getcwd(),
+
 		benchmark = benchmark,
 		output = output,
 		context = context,
@@ -152,7 +162,7 @@ function M.open(benchmark, output, context)
 			footer = footer .. " | m Metric"
 		end
 
-		return footer .. "| C Settings | q Close"
+		return footer .. "| H History | C Settings | q Close"
 	end
 
 	application = ui.application({
@@ -162,11 +172,18 @@ function M.open(benchmark, output, context)
 		width = 0.95,
 		height = 0.9,
 
-		active = #rows > 0
-			and "overview"
-			or "raw",
+		active = options.active
+			or (#rows > 0
+				and "overview"
+				or "raw"),
 
 		actions = {
+			H = {
+				handler = function()
+					application:switch("history")
+					return false
+				end,
+			},
 			C = {
 				handler = function()
 					require("go_tools.pprof.config").open()
@@ -174,55 +191,27 @@ function M.open(benchmark, output, context)
 				end,
 			},
 			m = {
-				handler = function(_, ctx)
+				handler = function()
 					if session.switching then
 						return false
 					end
 
-					if not metrics.available(
-							session.context
-						) then
+					if not metrics.available(session.context) then
 						return false
 					end
 
 					metrics.select(
 						session.context,
 						function(updated)
-							if not ctx.application:valid() then
+							if not application:valid() then
 								return
 							end
 
-							session.switching = true
-
-							require("go_tools.pprof").analyze(
-								updated,
-								function(new_output, new_context)
-									session.switching = false
-
-									if not new_output
-										or not ctx.application:valid() then
-										return
-									end
-
-									local new_metadata, new_rows =
-										parser.parse(new_output)
-
-									session.output = new_output
-									session.context = new_context
-									session.metadata = new_metadata
-									session.rows = new_rows
-									session.source_request = session.source_request + 1
-									session.source = nil
-									session.source_error = nil
-									session.source_loading = false
-
-									ctx.application:render()
-								end
-							)
+							load_profile(updated)
 						end
 					)
 
-					return true
+					return false
 				end,
 			},
 		},

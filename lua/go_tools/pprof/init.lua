@@ -232,7 +232,7 @@ local function run(benchmark, cwd, kind)
 	end)
 end
 
-function M.open()
+function M.run()
 	if vim.bo.filetype ~= "go" then
 		notify(
 			"Current file is not a Go file",
@@ -294,6 +294,25 @@ function M.open()
 			run(benchmark, cwd, item.kind)
 		end,
 	})
+end
+
+function M.open(tab)
+    local file = vim.api.nvim_buf_get_name(0)
+
+    local cwd = file ~= ""
+        and vim.fs.dirname(file)
+        or vim.fn.getcwd()
+
+    return require(
+        "go_tools.pprof.ui.application"
+    ).open(nil, nil, nil, {
+        cwd = cwd,
+        active = tab or "overview",
+    })
+end
+
+function M.configure()
+    require("go_tools.pprof.config").open()
 end
 
 return M

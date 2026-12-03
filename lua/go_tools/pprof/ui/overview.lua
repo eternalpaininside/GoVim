@@ -1,6 +1,7 @@
 local M = {}
 
 local format = require("go_tools.pprof.ui.format")
+local empty = require("go_tools.pprof.ui.empty")
 
 local function top_functions(rows, limit)
 	local sorted = vim.list_extend({}, rows)
@@ -69,6 +70,10 @@ local function distribution(rows)
 end
 
 function M.components(session, callbacks)
+	if not session.context then
+		return empty.components()
+	end
+
 	local context = session.context
 	local metadata = session.metadata
 	local rows = session.rows

@@ -502,27 +502,32 @@ map("n", "<leader>bC", function()
 end, { desc = "Benchmark settings" })
 
 map("n", "<leader>bp", function()
-	require("go_tools.pprof").open()
+	require("go_tools.pprof").run()
 end, {
-	desc = "Profile benchmark"
+	desc = "Profile benchmark",
+})
+
+map("n", "<leader>bO", function()
+	require("go_tools.pprof").open("overview")
+end, {
+	desc = "Open Go Profiler",
 })
 
 map("n", "<leader>bH", function()
-	require("go_tools.pprof.history").open()
+	require("go_tools.pprof").open("history")
 end, {
 	desc = "Pprof history",
 })
 
+map("n", "<leader>bP", function()
+	require("go_tools.pprof").configure()
+end, {
+	desc = "Pprof configuration",
+})
 map("n", "<leader>bX", function()
 	require("go_tools.pprof.history").delete_all()
 end, {
 	desc = "Delete all project profiles",
-})
-
-map("n", "<leader>bP", function()
-	require("go_tools.pprof.config").open()
-end, {
-	desc = "Pprof configuration",
 })
 
 map("n", "gS", function()

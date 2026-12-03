@@ -3,9 +3,7 @@ local M = {}
 local history = require("go_tools.pprof.history")
 
 local function collect(session)
-	local profiles = history.list(
-		session.context.cwd
-	)
+	local profiles = history.list(session.cwd)
 
 	local rows = {}
 	local benchmarks = {}
@@ -25,7 +23,8 @@ local function collect(session)
 			created_at = profile.created_at,
 			size = size,
 
-			active = profile.directory
+			active = session.context ~= nil
+				and profile.directory
 				== session.context.directory,
 
 			profile = profile,
