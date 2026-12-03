@@ -67,8 +67,13 @@ function M.create_options(entries)
 	local package_name = defaults.package
 
 	if first.package == "main" then
+		local directory = vim.fs.relpath(
+			first.root,
+			first.directory
+		)
+
 		destination = vim.fs.joinpath(
-			first.directory,
+			directory or first.directory,
 			name .. defaults.suffix
 		)
 

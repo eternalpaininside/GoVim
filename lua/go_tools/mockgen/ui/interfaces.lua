@@ -225,11 +225,11 @@ function M.tab(state, callbacks)
 		end,
 
 		actions = {
-			["<Space>"] = {
+			["<CR>"] = {
 				target = "selected",
 				handler = callbacks.toggle,
 			},
-			["<CR>"] = {
+			o = {
 				target = "selected",
 				handler = callbacks.open_source,
 			},
@@ -247,10 +247,9 @@ function M.tab(state, callbacks)
 				handler = callbacks.scan,
 			},
 		},
-
 		footer = function()
-			return "Space Select | a Package | A Clear"
-				.. " | Enter Source | g Configure"
+			return "Enter Select | a Package | A Clear"
+				.. " | o Source | g Configure"
 				.. " | f Filter | s Sort | r Refresh"
 				.. " | C Settings | q Close"
 		end,

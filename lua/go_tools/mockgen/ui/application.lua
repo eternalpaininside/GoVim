@@ -4,16 +4,11 @@ local ui = require("core.ui_v2")
 local interfaces = require("go_tools.mockgen.interfaces")
 local generator = require("go_tools.mockgen.generator")
 local configuration_tab = require("go_tools.mockgen.ui.configuration")
+local execution_tab = require("go_tools.mockgen.ui.execution")
 
 local interfaces_tab = require(
 	"go_tools.mockgen.ui.interfaces"
 )
-
-local function notify(message, level)
-	vim.notify(message, level or vim.log.levels.WARN, {
-		title = "Mock Generator",
-	})
-end
 
 function M.open(options)
 	options = options or {}
@@ -34,9 +29,46 @@ function M.open(options)
 		generation = options.generation,
 		generation_revision = 0,
 		generation_error = nil,
+		generation_selection = nil,
+
+		execution = {
+			status = "idle",
+			options = nil,
+			destination = nil,
+			error = nil,
+			started_at = nil,
+			finished_at = nil,
+		},
 	}
 
 	local callbacks = {}
+	callbacks.sync_generation = function()
+		local selected = interfaces_tab.selected(state)
+		local ids = {}
+
+		for _, entry in ipairs(selected) do
+			ids[#ids + 1] = interfaces_tab.id(entry)
+		end
+
+		table.sort(ids)
+
+		if vim.deep_equal(state.generation_selection, ids) then
+			return
+		end
+
+		state.generation_selection = ids
+		state.generation_revision =
+			state.generation_revision + 1
+
+		state.generation_error = nil
+
+		if #selected == 0 then
+			state.generation = nil
+			return
+		end
+
+		state.generation = generator.create_options(selected)
+	end
 
 	callbacks.scan = function()
 		if state.loading then
@@ -152,18 +184,9 @@ function M.open(options)
 	end
 
 	callbacks.configure_generation = function()
-		local selected = interfaces_tab.selected(state)
-
-		if #selected == 0 then
+		if #interfaces_tab.selected(state) == 0 then
 			return false
 		end
-
-		state.generation = generator.create_options(selected)
-
-		state.generation_revision =
-			state.generation_revision + 1
-
-		state.generation_error = nil
 
 		application:switch("configuration")
 
@@ -171,12 +194,73 @@ function M.open(options)
 	end
 
 	callbacks.generate = function(options)
+		if state.execution.status == "running" then
+			return false
+		end
+
 		state.generation_error = nil
 
-		vim.notify(
-			"Configuration validated",
-			vim.log.levels.INFO
-		)
+		local run = {
+			status = "running",
+			options = vim.deepcopy(options),
+			destination = nil,
+			error = nil,
+			started_at = vim.uv.hrtime(),
+			finished_at = nil,
+		}
+
+		state.execution = run
+
+		application:switch("execution")
+		application:render()
+
+		generator.generate(run.options, function(destination, err)
+			run.finished_at = vim.uv.hrtime()
+
+			if destination then
+				run.status = "completed"
+				run.destination = destination
+			else
+				run.status = "failed"
+				run.error = err
+			end
+
+			if application:valid() then
+				application:render()
+			end
+		end)
+
+		return false
+	end
+
+	callbacks.regenerate = function()
+		local run = state.execution
+
+		if run.status == "running" or not run.options then
+			return false
+		end
+
+		return callbacks.generate(run.options)
+	end
+
+	callbacks.open_generated = function()
+		local destination = state.execution.destination
+
+		if not destination then
+			return false
+		end
+
+		application:close()
+
+		if state.source_win
+			and vim.api.nvim_win_is_valid(state.source_win)
+		then
+			vim.api.nvim_set_current_win(state.source_win)
+		end
+
+		vim.cmd.edit(vim.fn.fnameescape(destination))
+
+		return false
 	end
 
 	application = ui.application({
@@ -189,7 +273,7 @@ function M.open(options)
 		active = "interfaces",
 
 		actions = {
-			c = {
+			C = {
 				handler = function()
 					require(
 						"go_tools.mockgen.config_view"
@@ -203,6 +287,7 @@ function M.open(options)
 		tabs = {
 			interfaces_tab.tab(state, callbacks),
 			configuration_tab.tab(state, callbacks),
+			execution_tab.tab(state, callbacks)
 		},
 	})
 

@@ -434,6 +434,7 @@ function M.open(options)
 		"<C-o>",
 		"<C-i>",
 		"<C-^>",
+		"<Space>",
 	}) do
 		self:map(key, function() end)
 	end

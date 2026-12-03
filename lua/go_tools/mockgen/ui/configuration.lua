@@ -92,6 +92,8 @@ local function apply_values(options, values)
 end
 
 function M.components(state, callbacks)
+	callbacks.sync_generation()
+
     local options = state.generation
 
     if not options then

@@ -66,10 +66,18 @@ function Events:dispatch(key)
 			return
 		end
 
-		if self.actions[key] then
-			self.actions[key](screen)
-		elseif component_action then
+		if component_action then
 			component_action(row.data, screen, row)
+		elseif self.actions[key] then
+			local handled = self.actions[key](screen)
+
+			if handled ~= false then
+				return
+			end
+
+			if self.defaults[key] then
+				self.defaults[key](screen)
+			end
 		elseif self.defaults[key] then
 			self.defaults[key](screen)
 		end

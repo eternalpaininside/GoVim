@@ -491,25 +491,11 @@ function Application:dispatch(key)
 	local tab = self:active()
 
 	if not tab then
-		return
+		return false
 	end
 
 	local row = self.screen:selected()
 
-	-- Сначала проверяем действия конкретного компонента.
-	local component_actions = row
-		and row.component
-		and row.component.actions
-
-	local handler = component_actions
-		and component_actions[key]
-
-	if handler then
-		handler(row.data, self.screen, row)
-		return
-	end
-
-	-- Затем проверяем действия вкладки и приложения.
 	local definition = (tab.definition.actions or {})[key]
 		or (self.options.actions or {})[key]
 
@@ -521,15 +507,18 @@ function Application:dispatch(key)
 			row and row.data
 		)
 
-		return
+		return true
 	end
 
-	-- Стандартные действия фреймворка.
-	if key == "r" then
+	if key == "r" and tab.provider then
 		self:load(tab, true)
-	elseif key == "<BS>" then
+		return true
+	elseif key == "<BS>" and tab.hierarchy then
 		self:back(tab)
+		return true
 	end
+
+	return false
 end
 
 function Application:create_actions()
@@ -554,7 +543,7 @@ function Application:create_actions()
 		local action_key = key
 
 		actions[action_key] = function()
-			self:dispatch(action_key)
+			return self:dispatch(action_key)
 		end
 	end
 

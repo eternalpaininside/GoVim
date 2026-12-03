@@ -12,7 +12,7 @@ local schema = {
         key = "suffix",
         label = "Filename suffix",
         kind = "string",
-        default = "_mock.go",
+        default = "_mock_test.go",
     },
     {
         key = "prefix",
@@ -78,7 +78,7 @@ local schema = {
         key = "interface_assertions",
         label = "Interface assertions",
         kind = "boolean",
-        default = true,
+        default = false,
     },
 }
 
