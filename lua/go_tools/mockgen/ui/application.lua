@@ -21,6 +21,7 @@ function M.open(options)
 
 		entries = {},
 		selected = {},
+		preview = nil,
 
 		loading = false,
 		error = nil,
@@ -141,6 +142,22 @@ function M.open(options)
 
 	callbacks.clear_selection = function()
 		state.selected = {}
+		return true
+	end
+
+	callbacks.preview = function(entry)
+		if not entry then
+			return false
+		end
+
+		local id = interfaces_tab.id(entry)
+
+		if state.preview == id then
+			state.preview = nil
+		else
+			state.preview = id
+		end
+
 		return true
 	end
 

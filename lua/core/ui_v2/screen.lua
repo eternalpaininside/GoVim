@@ -173,6 +173,20 @@ function Screen:render()
 	if not ok then
 		error(err, 0)
 	end
+
+	if self:valid() and self.events then
+		self.events:cursor_changed()
+	end
+end
+
+function Screen:on(name, callback)
+	return self.events:on(name, callback)
+end
+
+function Screen:emit(name, ...)
+	if self.events then
+		self.events:emit(name, ...)
+	end
 end
 
 function Screen:bind()
@@ -203,6 +217,11 @@ function Screen:cleanup()
 	end
 
 	self.closed = true
+
+	if self.events then
+		self.events:close()
+	end
+
 	self.document = nil
 	self.events = nil
 
@@ -285,6 +304,7 @@ function M.open(options)
 		})
 
 		self.events = events.new(self)
+		self.events:attach()
 
 		self:bind()
 		self:render()

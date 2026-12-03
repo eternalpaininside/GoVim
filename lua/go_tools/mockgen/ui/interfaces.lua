@@ -16,6 +16,97 @@ function M.selected(state)
 	return result
 end
 
+local function render_preview(components, state)
+	if not state.preview then
+		return
+	end
+
+	local entry
+
+	for _, item in ipairs(state.entries) do
+		if M.id(item) == state.preview then
+			entry = item
+			break
+		end
+	end
+
+	if not entry then
+		return
+	end
+
+	local source = vim.fs.relpath(
+		state.root,
+		entry.file
+	) or entry.file
+
+	vim.list_extend(components, {
+		{
+			type = "heading",
+			text = "INTERFACE PREVIEW",
+		},
+		{ type = "space" },
+		{
+			type = "segments",
+			items = {
+				{
+					text = "  Interface: ",
+					color = "muted",
+				},
+				{
+					text = entry.name,
+					color = "cyan",
+				},
+				{
+					text = "    Package: ",
+					color = "muted",
+				},
+				{
+					text = entry.package,
+					color = "cyan",
+				},
+				{
+					text = "    Methods: ",
+					color = "muted",
+				},
+				{
+					text = tostring(entry.methods),
+					color = "cyan",
+				},
+			},
+		},
+		{
+			type = "text",
+			text = "  Source: "
+				.. source
+				.. ":"
+				.. tostring(entry.row + 1),
+			color = "muted",
+		},
+		{ type = "space" },
+	})
+
+	local declaration = entry.declaration
+		or entry.name .. " interface {}"
+
+	for _, line in ipairs(vim.split(
+		declaration,
+		"\n",
+		{ plain = true }
+	)) do
+		components[#components + 1] = {
+			type = "text",
+			text = "  " .. line:gsub("\t", "    "),
+			color = "text",
+		}
+	end
+
+	vim.list_extend(components, {
+		{ type = "space" },
+		{ type = "separator" },
+		{ type = "space" },
+	})
+end
+
 function M.components(state)
 	local selected = M.selected(state)
 	local packages = {}
@@ -74,6 +165,7 @@ function M.components(state)
 		return components
 	end
 
+	render_preview(components, state)
 	components[#components + 1] = {
 		type = "table",
 		id = "mockgen_interfaces",
@@ -97,9 +189,9 @@ function M.components(state)
 				sortable = false,
 				filterable = false,
 
-				value = function (row)
+				value = function(row)
 					return state.selected[M.id(row)]
-					and "[x]" or "[ ]"
+						and "[x]" or "[ ]"
 				end,
 			},
 			{
@@ -168,6 +260,10 @@ function M.tab(state, callbacks)
 				target = "selected",
 				handler = callbacks.open_source,
 			},
+			p = {
+				target = "selected",
+				handler = callbacks.preview,
+			},
 			a = {
 				target = "selected",
 				handler = callbacks.select_package,
@@ -183,7 +279,8 @@ function M.tab(state, callbacks)
 			},
 		},
 		footer = function()
-			return "Enter Select | a Package | A Clear"
+			return "Enter Select | p Preview"
+				.. " | a Package | A Clear"
 				.. " | o Source | g Configure"
 				.. " | f Filter | s Sort | r Refresh"
 				.. " | C Settings | q Close"
