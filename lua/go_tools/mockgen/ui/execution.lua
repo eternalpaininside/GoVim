@@ -1,12 +1,15 @@
 local M = {}
 
-local generator = require("go_tools.mockgen.generator")
-
 local statuses = {
 	idle = { text = "Idle", color = "muted" },
+	pending = { text = "Pending", color = "muted" },
 	running = { text = "Running", color = "yellow" },
 	completed = { text = "Completed", color = "green" },
 	failed = { text = "Failed", color = "red" },
+	partial = { text = "Partial", color = "yellow" },
+	blocked = { text = "Blocked", color = "red" },
+	skipped = { text = "Skipped", color = "muted" },
+	cancelled = { text = "Cancelled", color = "yellow" },
 }
 
 local function info(label, value, color)
@@ -14,7 +17,10 @@ local function info(label, value, color)
 		type = "segments",
 		items = {
 			{
-				text = "  " .. string.format("%-22s", label),
+				text = "  " .. string.format(
+					"%-22s",
+					label
+				),
 				color = "muted",
 			},
 			{
@@ -25,10 +31,48 @@ local function info(label, value, color)
 	}
 end
 
+local function append_message(components, message, color)
+	for _, line in ipairs(vim.split(
+		tostring(message),
+		"\n",
+		{ plain = true }
+	)) do
+		components[#components + 1] = {
+			type = "text",
+			text = "  " .. line,
+			color = color,
+		}
+	end
+end
+
+local function interface_names(task)
+	local names = {}
+
+	for _, entry in ipairs(task.options.entries) do
+		names[#names + 1] = entry.name
+	end
+
+	return table.concat(names, ", ")
+end
+
+local function duration(task)
+	if not task.started_at then
+		return "-"
+	end
+
+	return string.format(
+		"%.2f s",
+		(
+			(task.finished_at or vim.uv.hrtime())
+			- task.started_at
+		) / 1e9
+	)
+end
+
 function M.components(state)
 	local run = state.execution
 
-	if not run.options then
+	if not run then
 		return {
 			{
 				type = "heading",
@@ -42,20 +86,7 @@ function M.components(state)
 		}
 	end
 
-	local options = run.options
 	local status = statuses[run.status]
-
-	local duration = (
-		(run.finished_at or vim.uv.hrtime())
-		- run.started_at
-	) / 1e9
-
-	local destination = generator.resolve_destination(options)
-
-	destination = vim.fs.relpath(
-		options.root,
-		destination
-	) or destination
 
 	local components = {
 		{
@@ -65,8 +96,18 @@ function M.components(state)
 		{ type = "space" },
 
 		info("Status", status.text, status.color),
-		info("Interfaces", #options.entries),
-		info("Duration", string.format("%.2f s", duration)),
+		info("Tasks", #run.tasks),
+		info("Completed", run.completed, "green"),
+		info("Failed", run.failed, "red"),
+		info("Skipped", run.skipped, "muted"),
+		info(
+			"Duration",
+			string.format("%.2f s", run:duration())
+		),
+		info(
+			"Progress",
+			string.format("%.0f%%", run:progress() * 100)
+		),
 
 		{ type = "space" },
 		{ type = "separator" },
@@ -74,55 +115,131 @@ function M.components(state)
 
 		{
 			type = "heading",
-			text = "GENERATION INFORMATION",
+			text = "GENERATION TASKS",
 		},
-		{ type = "space" },
-
-		info("Source package", options.entries[1].package),
-		info("Target package", options.package),
-		info("Destination", destination),
-		info("Mode", options.mode),
-		info("Formatting", options.auto_format and "Enabled" or "Disabled"),
-
-		{ type = "space" },
-		{ type = "separator" },
 		{ type = "space" },
 
 		{
-			type = "heading",
-			text = "RESULT",
+			type = "table",
+			id = "mockgen_execution",
+
+			rows = run.tasks,
+
+			row_id = function(task)
+				return task.id
+			end,
+
+			row_separators = true,
+
+			columns = {
+				{
+					key = "interfaces",
+					label = "INTERFACE",
+					flex = 2,
+					value = interface_names,
+				},
+				{
+					key = "destination",
+					label = "DESTINATION",
+					flex = 3,
+					value = function(task)
+						return task.options.destination
+					end,
+				},
+				{
+					key = "status",
+					label = "STATUS",
+					width = 13,
+
+					value = function(task)
+						return statuses[task.status].text
+					end,
+
+					color = function(_, task)
+						return statuses[task.status].color
+					end,
+				},
+				{
+					key = "duration",
+					label = "TIME",
+					width = 10,
+					align = "right",
+					value = duration,
+				},
+			},
 		},
-		{ type = "space" },
 	}
 
-	local message
-
-	if run.status == "running" then
-		message = "Generating mocks..."
-	elseif run.status == "completed" then
-		message = "Mock file generated successfully"
-	elseif run.status == "failed" then
-		message = run.error or "Generation failed"
-	else
-		message = "Waiting for generation"
+	if run.stop_requested and run:is_running() then
+		append_message(
+			components,
+			"Stopping after current task...",
+			"yellow"
+		)
 	end
 
-	for _, line in ipairs(vim.split(message, "\n", {
-		plain = true,
-	})) do
-		components[#components + 1] = {
-			type = "text",
-			text = "  " .. line,
-			color = status.color,
-		}
+	if run.validation
+		and #run.validation.diagnostics > 0 then
+		vim.list_extend(components, {
+			{ type = "space" },
+			{ type = "separator" },
+			{ type = "space" },
+			{
+				type = "heading",
+				text = "VALIDATION DIAGNOSTICS",
+			},
+		})
+
+		for _, diagnostic in ipairs(
+			run.validation.diagnostics
+		) do
+			append_message(
+				components,
+				diagnostic.message,
+				diagnostic.severity == "error"
+				and "red" or "yellow"
+			)
+
+			if diagnostic.recommendation then
+				append_message(
+					components,
+					diagnostic.recommendation,
+					"cyan"
+				)
+			end
+		end
 	end
 
-	if run.destination then
-		components[#components + 1] = {
-			type = "text",
-			text = "  " .. destination,
-			color = "cyan",
-		}
+	if run.failed > 0 then
+		vim.list_extend(components, {
+			{ type = "space" },
+			{ type = "separator" },
+			{ type = "space" },
+			{
+				type = "heading",
+				text = "GENERATION ERRORS",
+			},
+		})
+
+		for _, task in ipairs(run.tasks) do
+			if task.error then
+				append_message(
+					components,
+					interface_names(task),
+					"cyan"
+				)
+
+				append_message(
+					components,
+					task.error,
+					"red"
+				)
+
+				components[#components + 1] = {
+					type = "space",
+				}
+			end
+		end
 	end
 
 	return components
@@ -132,7 +249,7 @@ function M.tab(state, callbacks)
 	return {
 		id = "execution",
 		label = "Execution",
-		navigation = "free",
+		navigation = "selectable",
 
 		components = function()
 			return M.components(state)
@@ -140,16 +257,20 @@ function M.tab(state, callbacks)
 
 		actions = {
 			o = {
+				target = "selected",
 				handler = callbacks.open_generated,
 			},
 			r = {
 				handler = callbacks.regenerate,
 			},
+			x = {
+				handler = callbacks.stop_generation,
+			},
 		},
 
 		footer = function()
-			return "o Open file | r Regenerate"
-				.. " | C Settings | q Close"
+			return "o Open file | r Retry failed"
+				.. " | x Stop | C Settings | q Close"
 		end,
 	}
 end

@@ -1,239 +1,419 @@
-
 local M = {}
 
-local generator = require("go_tools.mockgen.generator")
+local planner = require("go_tools.mockgen.planner")
+local validator = require("go_tools.mockgen.validator")
+local config = require("go_tools.mockgen.config")
+local interfaces = require("go_tools.mockgen.ui.interfaces")
 
-local function create_fields(options)
-    local fields = {
-        {
-            key = "mode",
-            label = "Generation mode",
-            values = { "package", "source" },
-        },
-        {
-            key = "destination",
-            label = "Destination",
-            allow_empty = false,
-        },
-        {
-            key = "package",
-            label = "Package name",
-            allow_empty = false,
-        },
-        {
-            key = "interface_assertions",
-            label = "Interface assertions",
-        },
-        {
-            key = "overwrite",
-            label = "Overwrite existing file",
-        },
-        {
-            key = "autosave",
-            label = "Autosave",
-        },
-        {
-            key = "auto_open",
-            label = "Open generated file",
-        },
-        {
-            key = "auto_format",
-            label = "Format generated file",
-        },
-        {
-            key = "build_flags",
-            label = "Build flags",
-        },
-        {
-            key = "extra_args",
-            label = "Extra arguments",
-            kind = "array",
-            element_type = "string",
-        },
-    }
+function M.defaults()
+	local settings = planner.defaults()
+	local defaults = config.get()
 
-    local values = {}
+	for _, key in ipairs({
+		"directory",
+		"prefix",
+		"overwrite",
+		"autosave",
+		"auto_format",
+		"build_flags",
+		"extra_args",
+	}) do
+		settings[key] = vim.deepcopy(defaults[key])
+	end
 
-    for _, field in ipairs(fields) do
-        field.default = vim.deepcopy(options[field.key])
-        values[field.key] = vim.deepcopy(field.default)
-    end
-
-    for _, entry in ipairs(options.entries) do
-        local key = "mock_name:" .. entry.name
-
-        fields[#fields + 1] = {
-            key = key,
-            label = "Mock name: " .. entry.name,
-            default = options.mock_names[entry.name],
-            allow_empty = false,
-        }
-
-        values[key] = options.mock_names[entry.name]
-    end
-
-    return fields, values
+	return settings
 end
 
-local function apply_values(options, values)
-    local result = vim.deepcopy(options)
+local function create_fields(settings)
+	local fields = {
+		{
+			key = "destination_strategy",
+			label = "Destination strategy",
+			values = {
+				"auto",
+				"same_package",
+				"external_test",
+				"centralized",
+			},
+		},
+		{
+			key = "file_strategy",
+			label = "File strategy",
+			values = {
+				"interface",
+				"package",
+			},
+		},
+		{
+			key = "interface_assertions",
+			label = "Interface assertions",
+			values = {
+				"auto",
+				"always",
+				"never",
+			},
+		},
+		{
+			key = "directory",
+			label = "Centralized directory",
+			allow_empty = false,
+		},
+		{
+			key = "prefix",
+			label = "Mock name prefix",
+		},
+		{
+			key = "overwrite",
+			label = "Overwrite existing mocks",
+		},
+		{
+			key = "autosave",
+			label = "Autosave",
+		},
+		{
+			key = "auto_format",
+			label = "Format generated files",
+		},
+		{
+			key = "build_flags",
+			label = "Build flags",
+		},
+		{
+			key = "extra_args",
+			label = "Extra arguments",
+			kind = "array",
+			element_type = "string",
+		},
+	}
 
-    for key, value in pairs(values) do
-        local name = key:match("^mock_name:(.+)$")
+	for _, field in ipairs(fields) do
+		field.default = vim.deepcopy(
+			settings[field.key]
+		)
+	end
 
-        if name then
-            result.mock_names[name] = value
-        else
-            result[key] = value
-        end
-    end
+	return fields
+end
 
-    return result
+local function append(components, component)
+	components[#components + 1] = component
+end
+
+local function text(components, message, color)
+	for _, line in ipairs(vim.split(
+		tostring(message),
+		"\n",
+		{ plain = true }
+	)) do
+		append(components, {
+			type = "text",
+			text = "  " .. line,
+			color = color or "text",
+		})
+	end
+end
+
+local function section(components, title)
+	vim.list_extend(components, {
+		{ type = "space" },
+		{ type = "separator" },
+		{ type = "space" },
+		{
+			type = "heading",
+			text = title,
+		},
+		{ type = "space" },
+	})
+end
+
+local function create_plan(state, settings)
+	local entries = interfaces.selected(state)
+
+	local tasks, err = planner.create(
+		entries,
+		settings
+	)
+
+	if not tasks then
+		return nil, nil, err
+	end
+
+	return tasks, validator.validate(tasks)
+end
+
+local function render_plan(components, state)
+	local tasks, report, err = create_plan(
+		state,
+		state.generation
+	)
+
+	section(components, "GENERATION PLAN")
+
+	if not tasks then
+		text(components, err, "red")
+		return
+	end
+
+	append(components, {
+		type = "segments",
+		items = {
+			{ text = "  Files: ",      color = "muted" },
+			{ text = tostring(#tasks), color = "cyan" },
+			{ text = "    Errors: ",   color = "muted" },
+			{
+				text = tostring(report.errors),
+				color = report.errors > 0
+					and "red" or "green",
+			},
+			{ text = "    Warnings: ", color = "muted" },
+			{
+				text = tostring(report.warnings),
+				color = report.warnings > 0
+					and "yellow" or "green",
+			},
+		},
+	})
+
+	append(components, { type = "space" })
+
+	for _, task in ipairs(tasks) do
+		local options = task.options
+		local names = {}
+
+		for _, entry in ipairs(options.entries) do
+			names[#names + 1] = entry.name
+		end
+
+		local diagnostics =
+			report.by_task[task.id] or {}
+
+		local color = "green"
+		local status = "READY"
+
+		for _, diagnostic in ipairs(diagnostics) do
+			if diagnostic.severity == "error" then
+				color = "red"
+				status = "BLOCKED"
+				break
+			end
+
+			color = "yellow"
+			status = "WARNING"
+		end
+
+		append(components, {
+			type = "segments",
+			items = {
+				{
+					text = "  [" .. status .. "] ",
+					color = color,
+				},
+				{
+					text = table.concat(names, ", "),
+					color = "cyan",
+				},
+			},
+		})
+
+		text(
+			components,
+			"  " .. options.destination,
+			"muted"
+		)
+
+		text(
+			components,
+			"  Package: " .. options.package,
+			"muted"
+		)
+
+		append(components, { type = "space" })
+	end
+
+	if #report.diagnostics > 0 then
+		section(components, "DIAGNOSTICS")
+
+		for _, diagnostic in ipairs(report.diagnostics) do
+			local color =
+				diagnostic.severity == "error"
+				and "red" or "yellow"
+
+			text(
+				components,
+				diagnostic.code,
+				color
+			)
+
+			if diagnostic.task_id then
+				text(
+					components,
+					diagnostic.task_id,
+					"muted"
+				)
+			end
+
+			text(
+				components,
+				diagnostic.message,
+				color
+			)
+
+			if diagnostic.recommendation then
+				text(
+					components,
+					"Recommendation: "
+					.. diagnostic.recommendation,
+					"cyan"
+				)
+			end
+
+			append(components, { type = "space" })
+		end
+	end
+
+	if not report.valid then
+		text(
+			components,
+			"Generation blocked",
+			"red"
+		)
+	end
 end
 
 function M.components(state, callbacks)
 	callbacks.sync_generation()
 
-    local options = state.generation
+	local settings = state.generation
 
-    if not options then
-        return {
-            {
-                type = "heading",
-                text = "NO INTERFACES SELECTED",
-            },
-            {
-                type = "text",
-                text = "  Select interfaces before configuring generation.",
-                color = "muted",
-            },
-        }
-    end
+	if not settings then
+		return {
+			{
+				type = "heading",
+				text = "NO INTERFACES SELECTED",
+			},
+			{
+				type = "text",
+				text = "  Select interfaces first.",
+				color = "muted",
+			},
+		}
+	end
 
-    local fields, values = create_fields(options)
+	local entries = interfaces.selected(state)
+	local packages = {}
 
-    local names = {}
+	for _, entry in ipairs(entries) do
+		packages[entry.directory] = true
+	end
 
-    for _, entry in ipairs(options.entries) do
-        names[#names + 1] = entry.name
-    end
+	local components = {
+		{
+			type = "heading",
+			text = "SELECTED INTERFACES",
+		},
+		{
+			type = "segments",
+			items = {
+				{ text = "  Interfaces: ",   color = "muted" },
+				{ text = tostring(#entries), color = "cyan" },
+				{ text = "    Packages: ",   color = "muted" },
+				{
+					text = tostring(vim.tbl_count(packages)),
+					color = "cyan",
+				},
+			},
+		},
+		{ type = "space" },
+		{ type = "separator" },
+		{ type = "space" },
+	}
 
-    local components = {
-        {
-            type = "heading",
-            text = "SELECTED INTERFACES",
-        },
-        {
-            type = "segments",
-            items = {
-                {
-                    text = "  Package: ",
-                    color = "muted",
-                },
-                {
-                    text = options.entries[1].package,
-                    color = "cyan",
-                },
-                {
-                    text = "    Interfaces: ",
-                    color = "muted",
-                },
-                {
-                    text = tostring(#names),
-                    color = "green",
-                },
-            },
-        },
-        { type = "space" },
-        {
-            type = "text",
-            text = "  " .. table.concat(names, ", "),
-            color = "cyan",
-        },
-        { type = "space" },
-        { type = "separator" },
-        { type = "space" },
-    }
+	append(components, {
+		type = "form",
 
-    if state.generation_error then
-        vim.list_extend(components, {
-            {
-                type = "heading",
-                text = "VALIDATION ERROR",
-            },
-            {
-                type = "text",
-                text = "  " .. state.generation_error,
-                color = "red",
-            },
-            { type = "space" },
-        })
-    end
+		id = "mockgen_configuration:"
+			.. tostring(state.generation_revision),
 
-    components[#components + 1] = {
-        type = "form",
+		title = "GENERATION OPTIONS",
 
-        id = "mockgen_configuration:"
-            .. tostring(state.generation_revision),
+		fields = create_fields(M.defaults()),
+		values = vim.deepcopy(settings),
 
-        title = "GENERATION OPTIONS",
+		submit_label = "Generate",
 
-        fields = fields,
-        values = values,
+		on_change = function(updated)
+			if type(updated) == "table" then
+				state.generation = vim.tbl_extend(
+					"force",
+					state.generation,
+					updated
+				)
+			end
 
-        submit_label = "Generate",
+			state.generation_error = nil
+			return true
+		end,
 
-        on_change = function()
-            state.generation_error = nil
-            return true
-        end,
+		on_reset_all = function()
+			state.generation = M.defaults()
+			state.generation_error = nil
+			return true
+		end,
 
-        on_reset_all = function()
-            state.generation_error = nil
-            return true
-        end,
+		on_submit = function(updated, screen)
+			state.generation = vim.tbl_extend(
+				"force",
+				state.generation,
+				updated
+			)
 
-        on_submit = function(updated, screen)
-            local generation = apply_values(
-                options,
-                updated
-            )
+			local tasks, report, err = create_plan(
+				state,
+				state.generation
+			)
 
-            local valid, err = generator.validate(
-                generation
-            )
+			if not tasks or not report.valid then
+				state.generation_error =
+					err or "Resolve validation errors"
 
-            if not valid then
-                state.generation_error = err
-                screen:render()
-                return
-            end
+				screen:render()
+				return
+			end
 
-            state.generation_error = nil
+			state.generation_error = nil
 
-            callbacks.generate(generation)
-        end,
-    }
+			callbacks.generate(tasks)
+		end,
+	})
 
-    return components
+	render_plan(components, state)
+
+	if state.generation_error then
+		text(
+			components,
+			state.generation_error,
+			"red"
+		)
+	end
+
+	return components
 end
 
 function M.tab(state, callbacks)
-    return {
-        id = "configuration",
-        label = "Configuration",
-        navigation = "selectable",
+	return {
+		id = "configuration",
+		label = "Configuration",
+		navigation = "selectable",
 
-        components = function()
-            return M.components(state, callbacks)
-        end,
+		components = function()
+			return M.components(state, callbacks)
+		end,
 
-        footer = function()
-            return "Enter Edit | r Reset | R Reset all"
-                .. " | g Generate | C Settings | q Close"
-        end,
-    }
+		footer = function()
+			return "Enter Edit | r Reset | R Reset all"
+				.. " | g Generate | C Settings | q Close"
+		end,
+	}
 end
 
 return M
-

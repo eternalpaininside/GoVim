@@ -76,6 +76,25 @@ local function create_task(entries, settings)
 	options.mode = "package"
 	options.auto_open = false
 
+	for _, key in ipairs({
+		"overwrite",
+		"autosave",
+		"auto_format",
+		"build_flags",
+		"extra_args",
+	}) do
+		if settings[key] ~= nil then
+			options[key] = vim.deepcopy(settings[key])
+		end
+	end
+
+	if settings.prefix then
+		for _, entry in ipairs(entries) do
+			options.mock_names[entry.name] =
+				settings.prefix .. entry.name
+		end
+	end
+
 	options.interface_assertions =
 		settings.interface_assertions == "always"
 		or (

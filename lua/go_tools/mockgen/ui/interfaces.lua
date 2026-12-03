@@ -16,17 +16,6 @@ function M.selected(state)
 	return result
 end
 
-function M.is_available(state, entry)
-	local first = M.selected(state)[1]
-
-	if not first then
-		return true
-	end
-
-	return entry.directory == first.directory
-		and entry.package == first.package
-end
-
 function M.components(state)
 	local selected = M.selected(state)
 	local packages = {}
@@ -64,29 +53,6 @@ function M.components(state)
 		{ type = "separator" },
 		{ type = "space" },
 	}
-
-	if #selected > 0 then
-		table.insert(components, 3, {
-			type = "segments",
-			items = {
-				{
-					text = "  Selected package: ",
-					color = "muted",
-				},
-				{
-					text = selected[1].package,
-					color = "cyan",
-				},
-			},
-		})
-
-		table.insert(components, 4, {
-			type = "text",
-			text = "  Only interfaces from the same package"
-				.. " can be selected.",
-			color = "yellow",
-		})
-	end
 
 	if state.loading then
 		components[#components + 1] = {
@@ -127,53 +93,30 @@ function M.components(state)
 				label = "SEL",
 				width = 5,
 				align = "center",
+				color = "cyan",
 				sortable = false,
 				filterable = false,
 
-				value = function(row)
-					if state.selected[M.id(row)] then
-						return "[x]"
-					end
-
-					if not M.is_available(state, row) then
-						return "[-]"
-					end
-
-					return "[ ]"
-				end,
-
-				color = function(_, row)
-					return M.is_available(state, row)
-						and "cyan" or "muted"
+				value = function (row)
+					return state.selected[M.id(row)]
+					and "[x]" or "[ ]"
 				end,
 			},
 			{
 				key = "name",
 				label = "INTERFACE",
 				flex = 2,
-				color = function(_, row)
-					return M.is_available(state, row)
-						and "text" or "muted"
-				end,
 			},
 			{
 				key = "package",
 				label = "PACKAGE",
 				flex = 1,
-				color = function(_, row)
-					return M.is_available(state, row)
-						and "text" or "muted"
-				end,
 			},
 			{
 				key = "methods",
 				label = "METHODS",
 				width = 9,
 				align = "center",
-				color = function(_, row)
-					return M.is_available(state, row)
-						and "text" or "muted"
-				end,
 			},
 			{
 				key = "file",
@@ -189,10 +132,6 @@ function M.components(state)
 
 					return value
 				end,
-				color = function(_, row)
-					return M.is_available(state, row)
-						and "text" or "muted"
-				end,
 			},
 			{
 				key = "row",
@@ -202,10 +141,6 @@ function M.components(state)
 
 				format = function(value)
 					return value + 1
-				end,
-				color = function(_, row)
-					return M.is_available(state, row)
-						and "text" or "muted"
 				end,
 			},
 		},

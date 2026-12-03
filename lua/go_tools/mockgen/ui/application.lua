@@ -2,7 +2,7 @@ local M = {}
 
 local ui = require("core.ui_v2")
 local interfaces = require("go_tools.mockgen.interfaces")
-local generator = require("go_tools.mockgen.generator")
+local runner = require("go_tools.mockgen.runner")
 local configuration_tab = require("go_tools.mockgen.ui.configuration")
 local execution_tab = require("go_tools.mockgen.ui.execution")
 
@@ -31,14 +31,7 @@ function M.open(options)
 		generation_error = nil,
 		generation_selection = nil,
 
-		execution = {
-			status = "idle",
-			options = nil,
-			destination = nil,
-			error = nil,
-			started_at = nil,
-			finished_at = nil,
-		},
+		execution = nil,
 	}
 
 	local callbacks = {}
@@ -67,7 +60,7 @@ function M.open(options)
 			return
 		end
 
-		state.generation = generator.create_options(selected)
+		state.generation = configuration_tab.defaults()
 	end
 
 	callbacks.scan = function()
@@ -127,15 +120,7 @@ function M.open(options)
 			return true
 		end
 
-		local selected = interfaces_tab.selected(state)
-		local first = selected[1]
-
-		if not interfaces_tab.is_available(state, entry) then
-			return false
-		end
-
 		state.selected[id] = true
-
 		return true
 	end
 
@@ -143,8 +128,6 @@ function M.open(options)
 		if not entry then
 			return false
 		end
-
-		state.selected = {}
 
 		for _, item in ipairs(state.entries) do
 			if item.directory == entry.directory
@@ -193,42 +176,25 @@ function M.open(options)
 		return false
 	end
 
-	callbacks.generate = function(options)
-		if state.execution.status == "running" then
+	callbacks.generate = function(tasks)
+		if state.execution
+			and state.execution:is_running() then
 			return false
 		end
 
 		state.generation_error = nil
 
-		local run = {
-			status = "running",
-			options = vim.deepcopy(options),
-			destination = nil,
-			error = nil,
-			started_at = vim.uv.hrtime(),
-			finished_at = nil,
-		}
-
-		state.execution = run
-
-		application:switch("execution")
-		application:render()
-
-		generator.generate(run.options, function(destination, err)
-			run.finished_at = vim.uv.hrtime()
-
-			if destination then
-				run.status = "completed"
-				run.destination = destination
-			else
-				run.status = "failed"
-				run.error = err
-			end
-
+		local run = runner.new(tasks, function()
 			if application:valid() then
 				application:render()
 			end
 		end)
+
+		state.execution = run
+
+		application:switch("execution")
+
+		run:start()
 
 		return false
 	end
@@ -236,17 +202,43 @@ function M.open(options)
 	callbacks.regenerate = function()
 		local run = state.execution
 
-		if run.status == "running" or not run.options then
+		if not run or run:is_running() then
 			return false
 		end
 
-		return callbacks.generate(run.options)
+		local tasks = {}
+
+		for _, task in ipairs(run.tasks) do
+			if task.status == "failed"
+				or task.status == "skipped"
+				or task.status == "pending" then
+				tasks[#tasks + 1] = {
+					id = task.id,
+					strategy = task.strategy,
+					options = vim.deepcopy(task.options),
+				}
+			end
+		end
+
+		if #tasks == 0 then
+			return false
+		end
+
+		return callbacks.generate(tasks)
 	end
 
-	callbacks.open_generated = function()
-		local destination = state.execution.destination
+	callbacks.stop_generation = function()
+		local run = state.execution
 
-		if not destination then
+		if not run then
+			return false
+		end
+
+		return run:stop()
+	end
+
+	callbacks.open_generated = function(task)
+		if not task or not task.destination then
 			return false
 		end
 
@@ -258,7 +250,9 @@ function M.open(options)
 			vim.api.nvim_set_current_win(state.source_win)
 		end
 
-		vim.cmd.edit(vim.fn.fnameescape(destination))
+		vim.cmd.edit(
+			vim.fn.fnameescape(task.destination)
+		)
 
 		return false
 	end
