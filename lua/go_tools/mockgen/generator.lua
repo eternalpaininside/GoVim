@@ -1,9 +1,7 @@
 local M = {}
 
 local config = require("go_tools.mockgen.config")
-local assertions = require(
-	"go_tools.mockgen.assertions"
-)
+local assertions = require("go_tools.mockgen.assertions")
 
 local running = {}
 
@@ -92,7 +90,7 @@ function M.create_options(entries)
 		root = first.root,
 		destination = destination,
 		package = package_name,
-		mode = defaults.mode,
+		mode = "package",
 		mock_names = mock_names,
 		build_flags = defaults.build_flags,
 		extra_args = defaults.extra_args,
@@ -572,9 +570,28 @@ function M.generate(options, callback)
 		finish(destination)
 	end
 
+	local function verify()
+		local verifier = require(
+			"go_tools.mockgen.verifier"
+		)
+
+		verifier.verify(
+			options,
+			temporary,
+			function(valid, err)
+				if not valid then
+					finish(nil, err)
+					return
+				end
+
+				commit()
+			end
+		)
+	end
+
 	local function format()
 		if not options.auto_format then
-			commit()
+			verify()
 			return
 		end
 
@@ -588,7 +605,7 @@ function M.generate(options, callback)
 				return
 			end
 
-			commit()
+			verify()
 		end)
 	end
 
