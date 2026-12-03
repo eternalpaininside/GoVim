@@ -10,6 +10,8 @@ local raw = require("go_tools.pprof.ui.raw")
 local source = require("go_tools.pprof.source")
 local source_tab = require("go_tools.pprof.ui.source")
 local history_tab = require("go_tools.pprof.ui.history_tab")
+local runner = require("go_tools.pprof.runner")
+local execution_tab = require("go_tools.pprof.ui.execution")
 
 function M.open(benchmark, output, context, options)
 	options = options or {}
@@ -21,10 +23,12 @@ function M.open(benchmark, output, context, options)
 	end
 
 	local application
+	local timer = vim.uv.new_timer()
 	local session = {
 		cwd = options.cwd
 			or (context and context.cwd)
 			or vim.fn.getcwd(),
+		run = options.run and runner.new(options.run) or nil,
 
 		benchmark = benchmark,
 		output = output,
@@ -44,11 +48,101 @@ function M.open(benchmark, output, context, options)
 
 	local callbacks = {}
 
+	local function stop_timer()
+		if not timer:is_closing() then
+			timer:stop()
+		end
+	end
+
+	local function update_result()
+		local run = session.run
+
+		if run.status ~= "completed" then
+			return
+		end
+
+		session.benchmark = run.context.benchmark
+		session.context = run.context
+		session.output = run.output
+
+		session.metadata, session.rows =
+			parser.parse(run.output)
+
+		session.source_request = session.source_request + 1
+
+		session.source = nil
+		session.source_error = nil
+		session.source_loading = false
+	end
+
+	local function start()
+		if not session.run then
+			return false
+		end
+
+		runner.start(session.run)
+
+		stop_timer()
+
+		timer:start(0, 200, vim.schedule_wrap(function()
+			if not application or not application:valid() then
+				stop_timer()
+				return
+			end
+
+			if not runner.is_running(session.run) then
+				update_result()
+				stop_timer()
+			end
+
+			application:render()
+		end))
+
+		return true
+	end
+
+	callbacks.stop = function()
+		if not session.run then
+			return false
+		end
+
+		local ok, err = runner.stop(session.run)
+
+		if not ok and err then
+			vim.notify(tostring(err), vim.log.levels.ERROR)
+		end
+
+		return ok
+	end
+
+	callbacks.rerun = function()
+		if not session.run
+			or runner.is_running(session.run)
+			or session.switching then
+			return false
+		end
+
+		session.run = runner.new(session.run.options)
+
+		return start()
+	end
+
+	callbacks.overview = function()
+		if not session.context then
+			return false
+		end
+
+		application:switch("overview")
+
+		return false
+	end
+
 
 	local function load_profile(context, target_tab)
 		if session.switching
 			or not application
-			or not application:valid() then
+			or not application:valid()
+			or (session.run and runner.is_running(session.run)) then
 			return false
 		end
 
@@ -177,6 +271,17 @@ function M.open(benchmark, output, context, options)
 				and "overview"
 				or "raw"),
 
+		on_close = function()
+			if not timer:is_closing() then
+				timer:stop()
+				timer:close()
+			end
+
+			if session.run and runner.is_running(session.run) then
+				runner.stop(session.run)
+			end
+		end,
+
 		actions = {
 			H = {
 				handler = function()
@@ -217,6 +322,7 @@ function M.open(benchmark, output, context, options)
 		},
 
 		tabs = {
+			execution_tab.tab(session, callbacks),
 			overview.tab(session, callbacks),
 			functions.tab(session, callbacks),
 			source_tab.tab(session, callbacks),
@@ -224,6 +330,10 @@ function M.open(benchmark, output, context, options)
 			history_tab.tab(session, callbacks)
 		},
 	})
+	if session.run then
+		start()
+	end
+
 	return application
 end
 

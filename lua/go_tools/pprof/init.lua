@@ -135,103 +135,19 @@ function M.analyze(context, callback)
 end
 
 local function run(benchmark, cwd, kind)
-	local config = require("go_tools.pprof.config").load()
-
-	local directory = require("go_tools.pprof.history")
-		.create_directory(cwd)
-
-	local profile = directory .. "/"
-		.. kind.flag .. ".prof"
-
-	local binary = directory .. "/benchmark.test"
-
-	local context = {
-		benchmark = benchmark,
+	return require(
+		"go_tools.pprof.ui.application"
+	).open(nil, nil, nil, {
 		cwd = cwd,
-		directory = directory,
-		profile = profile,
-		binary = binary,
-		kind = kind,
-	}
+		active = "execution",
 
-	local args = {
-		"go",
-		"test",
-		"-v",
-		"-run=^$",
-		"-bench=^" .. benchmark .. "$",
-		"-benchtime=" .. config.benchtime,
-		"-" .. kind.flag .. "=" .. profile,
-		"-o",
-		binary,
-	}
-
-	if kind.flag == "memprofile" then
-		table.insert(
-			args,
-			"-memprofilerate="
-			.. config.memprofilerate
-		)
-	elseif kind.flag == "mutexprofile" then
-		table.insert(
-			args,
-			"-mutexprofilefraction="
-			.. config.mutexprofilefraction
-		)
-	elseif kind.flag == "blockprofile" then
-		table.insert(
-			args,
-			"-blockprofilerate="
-			.. config.blockprofilerate
-		)
-	end
-
-	table.insert(args, ".")
-
-	notify(
-		"Profiling " .. benchmark
-		.. " [" .. kind.name .. "]..."
-	)
-
-	vim.system(args, {
-		cwd = cwd,
-		text = true,
-	}, function(result)
-		vim.schedule(function()
-			if result.code ~= 0 then
-				notify(
-					"Benchmark failed:\n"
-					.. (result.stderr or "")
-					.. (result.stdout or ""),
-					vim.log.levels.ERROR
-				)
-
-				return
-			end
-
-			if vim.fn.filereadable(profile) ~= 1 then
-				notify(
-					"Profile was not generated",
-					vim.log.levels.ERROR
-				)
-
-				return
-			end
-
-			local history = require("go_tools.pprof.history")
-
-			if history.save(context) then
-				history.cleanup(
-					context.cwd,
-					context.directory
-				)
-			end
-
-			M.analyze(context)
-		end)
-	end)
+		run = {
+			benchmark = benchmark,
+			cwd = cwd,
+			kind = kind,
+		},
+	})
 end
-
 function M.run()
 	if vim.bo.filetype ~= "go" then
 		notify(
@@ -297,22 +213,22 @@ function M.run()
 end
 
 function M.open(tab)
-    local file = vim.api.nvim_buf_get_name(0)
+	local file = vim.api.nvim_buf_get_name(0)
 
-    local cwd = file ~= ""
-        and vim.fs.dirname(file)
-        or vim.fn.getcwd()
+	local cwd = file ~= ""
+		and vim.fs.dirname(file)
+		or vim.fn.getcwd()
 
-    return require(
-        "go_tools.pprof.ui.application"
-    ).open(nil, nil, nil, {
-        cwd = cwd,
-        active = tab or "overview",
-    })
+	return require(
+		"go_tools.pprof.ui.application"
+	).open(nil, nil, nil, {
+		cwd = cwd,
+		active = tab or "overview",
+	})
 end
 
 function M.configure()
-    require("go_tools.pprof.config").open()
+	require("go_tools.pprof.config").open()
 end
 
 return M
