@@ -137,24 +137,47 @@ local function validate_conflicts(tasks, report)
 	local destinations = {}
 	local names = {}
 
-	for _, task in ipairs(tasks) do
-		local options = task.options
+	local function register(
+		registry, key, task, code, message, recommendation
+	)
+		local previous = registry[key]
 
-		local destination =
-			generator.resolve_destination(options)
+		if previous then
+			add(
+				report,
+				previous,
+				"error",
+				code,
+				message,
+				recommendation
+			)
 
-		if destinations[destination] then
 			add(
 				report,
 				task,
 				"error",
-				"DESTINATION_CONFLICT",
-				"Multiple tasks target the same file",
-				"Change destination or file strategy"
+				code,
+				message,
+				recommendation
 			)
+		else
+			registry[key] = task
 		end
+	end
 
-		destinations[destination] = true
+	for _, task in ipairs(tasks) do
+		local options = task.options
+		local destination =
+			generator.resolve_destination(options)
+
+		register(
+			destinations,
+			destination,
+			task,
+			"DESTINATION_CONFLICT",
+			"Multiple tasks target the same file",
+			"Change destination or file strategy"
+		)
 
 		local directory = vim.fs.dirname(destination)
 
@@ -163,18 +186,14 @@ local function validate_conflicts(tasks, report)
 				.. ":" .. options.package
 				.. ":" .. name
 
-			if names[key] then
-				add(
-					report,
-					task,
-					"error",
-					"MOCK_NAME_CONFLICT",
-					"Duplicate mock name: " .. name,
-					"Change mock name"
-				)
-			end
-
-			names[key] = true
+			register(
+				names,
+				key,
+				task,
+				"MOCK_NAME_CONFLICT",
+				"Duplicate mock name: " .. name,
+				"Change mock name"
+			)
 		end
 	end
 end

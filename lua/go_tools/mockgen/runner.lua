@@ -15,6 +15,7 @@ function M.new(tasks, on_change)
 		completed = 0,
 		failed = 0,
 		skipped = 0,
+		blocked = 0,
 
 		started_at = nil,
 		finished_at = nil,
@@ -65,6 +66,7 @@ function Runner:progress()
 		self.completed
 		+ self.failed
 		+ self.skipped
+		+ self.blocked
 	) / #self.tasks
 end
 
@@ -73,7 +75,9 @@ function Runner:finish()
 
 	if self.stop_requested then
 		self.status = "cancelled"
-	elseif self.failed == 0 then
+	elseif self.blocked == #self.tasks then
+		self.status = "blocked"
+	elseif self.failed == 0 and self.blocked == 0 then
 		self.status = "completed"
 	elseif self.completed == 0 then
 		self.status = "failed"
@@ -97,10 +101,12 @@ function Runner:next()
 		return
 	end
 
-	self.current = self.current + 1
+	repeat
+		self.current = self.current + 1
+	until not self.tasks[self.current]
+		or self.tasks[self.current].status == "pending"
 
 	local task = self.tasks[self.current]
-
 	if not task then
 		self:finish()
 		return
@@ -158,7 +164,25 @@ function Runner:start()
 
 	self.validation = validator.validate(self.tasks)
 
-	if not self.validation.valid then
+	for _, task in ipairs(self.tasks) do
+		local diagnostics =
+			self.validation.by_task[task.id] or {}
+
+		task.diagnostics = diagnostics
+
+		for _, diagnostic in ipairs(diagnostics) do
+			if diagnostic.severity == "error" then
+				task.status = "blocked"
+
+				self.blocked = self.blocked + 1
+
+				break
+			end
+		end
+	end
+
+	if #self.tasks == 0
+		or self.blocked == #self.tasks then
 		self.status = "blocked"
 		self:emit()
 

@@ -99,6 +99,7 @@ function M.components(state)
 		info("Tasks", #run.tasks),
 		info("Completed", run.completed, "green"),
 		info("Failed", run.failed, "red"),
+		info("Blocked", run.blocked, "red"),
 		info("Skipped", run.skipped, "muted"),
 		info(
 			"Duration",
@@ -169,6 +170,70 @@ function M.components(state)
 			},
 		},
 	}
+
+	if run.blocked > 0 then
+		local summary = {
+			{
+				type = "heading",
+				text = "BLOCKED TASKS",
+			},
+			{ type = "space" },
+		}
+
+		for _, task in ipairs(run.tasks) do
+			if task.status == "blocked" then
+				append_message(
+					summary,
+					interface_names(task),
+					"cyan"
+				)
+
+				for _, diagnostic in ipairs(
+					task.diagnostics or {}
+				) do
+					if diagnostic.severity == "error" then
+						append_message(
+							summary,
+							diagnostic.message,
+							"red"
+						)
+
+						if diagnostic.recommendation then
+							append_message(
+								summary,
+								diagnostic.recommendation,
+								"cyan"
+							)
+						end
+					end
+				end
+			end
+		end
+
+		vim.list_extend(summary, {
+			{ type = "space" },
+			{ type = "separator" },
+			{ type = "space" },
+		})
+
+		local position = 1
+
+		for index, component in ipairs(components) do
+			if component.type == "heading"
+				and component.text == "GENERATION TASKS" then
+				position = index
+				break
+			end
+		end
+
+		for index = #summary, 1, -1 do
+			table.insert(
+				components,
+				position,
+				summary[index]
+			)
+		end
+	end
 
 	if run.stop_requested and run:is_running() then
 		append_message(
