@@ -1,8 +1,8 @@
 local M = {}
 
 local config = require("go_tools.mockgen.config")
-local settings = require("core.ui.settings")
-local adapter = require("core.ui.settings.adapter")
+local settings = require("core.ui_v2.settings")
+local adapter = require("core.ui_v2.settings.adapter")
 
 local categories = {
 	{
