@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 
-PROGRESS_WIDTH=30
 PROGRESS_INTERVAL=0.15
+PROGRESS_CURRENT=0
+PROGRESS_TOTAL=0
+PROGRESS_STARTED=0
+PROGRESS_TTY=0
 
 progress_init() {
     INSTALL_LOG="$STATE_DIR/install.log"
@@ -9,15 +12,20 @@ progress_init() {
     mkdir -p "$STATE_DIR"
     : > "$INSTALL_LOG"
 
-    PROGRESS_TTY=0
-
     if [[ -t 1 && "${TERM:-dumb}" != "dumb" ]]; then
         PROGRESS_TTY=1
     fi
 }
 
 progress_section() {
-    printf '\n\033[1;34m==>\033[0m \033[1m%s\033[0m\n\n' "$1"
+    local title="$1"
+
+    PROGRESS_CURRENT=0
+    PROGRESS_TOTAL="${2:-0}"
+    PROGRESS_STARTED="$SECONDS"
+
+    printf '\n\033[1;34m==>\033[0m \033[1m%s\033[0m\n\n' \
+        "$title"
 }
 
 progress_duration() {
@@ -28,121 +36,155 @@ progress_duration() {
         "$((seconds % 60))"
 }
 
-progress_bar() {
-    local current="$1"
-    local total="$2"
-    local label="$3"
-
-    if (( total <= 0 )); then
-        return 0
-    fi
-
-    local percent=$((current * 100 / total))
-
-    if (( percent > 100 )); then
-        percent=100
-    fi
-
-    local filled=$((percent * PROGRESS_WIDTH / 100))
-    local bar=""
-    local i
-
-    for ((i = 0; i < PROGRESS_WIDTH; i++)); do
-        if (( i < filled )); then
-            bar="${bar}━"
-        else
-            bar="${bar}─"
-        fi
-    done
-
+progress_clear() {
     if (( PROGRESS_TTY == 1 )); then
         printf '\r\033[2K'
     fi
-
-    printf '  %-22s \033[36m%s\033[0m %3d%% (%d/%d)' \
-        "$label" "$bar" "$percent" "$current" "$total"
-
-    if (( current >= total || PROGRESS_TTY == 0 )); then
-        printf '\n'
-    fi
 }
 
-progress_animate() {
-    local pid="$1"
-    local label="$2"
-    local started="$3"
+progress_size() {
+    local path="$1"
+    local size
 
-    local position=0
-    local direction=1
-    local segment=5
-    local bar
+    if [[ ! -e "$path" ]]; then
+        printf '%s\n' "-"
+        return 0
+    fi
+
+    size="$(du -sh "$path" 2>/dev/null | awk '{print $1}')" ||
+        size="-"
+
+    printf '%s\n' "${size:--}"
+}
+
+progress_row() {
+    local name="$1"
+    local status="$2"
+    local size="${3:--}"
+    local elapsed="${4:--}"
+
+    local color
+    local symbol
+
+    case "$status" in
+        Installed|Copied|Verified)
+            color=32
+            symbol="✓"
+            ;;
+        "Already installed")
+            color=90
+            symbol="✓"
+            ;;
+        Failed)
+            color=31
+            symbol="✗"
+            ;;
+        *)
+            color=36
+            symbol="•"
+            ;;
+    esac
+
+    progress_clear
+
+    printf '  \033[%sm%s\033[0m %-30s ' \
+        "$color" "$symbol" "$name"
+
+    printf '\033[%sm%-18s\033[0m %9s  %7s  %s\n' \
+        "$color" \
+        "$status" \
+        "$size" \
+        "$PROGRESS_CURRENT/$PROGRESS_TOTAL" \
+        "$elapsed"
+}
+
+progress_complete() {
+    local name="$1"
+    local status="$2"
+    local size="${3:--}"
+    local elapsed="${4:--}"
+
+    PROGRESS_CURRENT=$((PROGRESS_CURRENT + 1))
+
+    progress_row "$name" "$status" "$size" "$elapsed"
+}
+
+progress_skip() {
+    progress_complete "$1" "Already installed"
+}
+
+progress_installed() {
+    progress_complete "$1" "Installed" "${2:--}" "${3:--}"
+}
+
+progress_pending() {
+    local name="$1"
+    local started="$2"
+    local frame="$3"
+    local status="${4:-Installing}"
+
+    local frames=(
+        "⠋" "⠙" "⠹" "⠸" "⠼"
+        "⠴" "⠦" "⠧" "⠇" "⠏"
+    )
+
+    local spinner="${frames[$((frame % ${#frames[@]}))]}"
     local elapsed
-    local i
 
-    while kill -0 "$pid" 2>/dev/null; do
-        bar=""
+    elapsed="$(progress_duration "$((SECONDS - started))")"
 
-        for ((i = 0; i < PROGRESS_WIDTH; i++)); do
-            if (( i >= position && i < position + segment )); then
-                bar="${bar}━"
-            else
-                bar="${bar}─"
-            fi
-        done
+    progress_clear
 
-        elapsed=$(progress_duration "$((SECONDS - started))")
+    printf '  \033[35m%s\033[0m %-30s ' \
+        "$spinner" "$name"
 
-        printf '\r\033[2K  %-22s \033[36m%s\033[0m %s' \
-            "$label" "$bar" "$elapsed"
-
-        position=$((position + direction))
-
-        if (( position >= PROGRESS_WIDTH - segment )); then
-            direction=-1
-        elif (( position <= 0 )); then
-            direction=1
-        fi
-
-        sleep "$PROGRESS_INTERVAL"
-    done
+    printf '\033[36m%-18s\033[0m %9s  %7s  %s' \
+        "$status" \
+        "-" \
+        "$PROGRESS_CURRENT/$PROGRESS_TOTAL" \
+        "$elapsed"
 }
 
 progress_run() {
-    local label="$1"
-    shift
+    local name="$1"
+    local size_path="$2"
+    shift 2
 
     local started="$SECONDS"
     local status=0
+    local frame=0
     local pid
     local elapsed
 
-    printf '\n==> %s\n' "$label" >> "$INSTALL_LOG"
-
-    if (( PROGRESS_TTY == 0 )); then
-        printf '  Installing %s...\n' "$label"
-    fi
+    printf '\n==> %s\n' "$name" >> "$INSTALL_LOG"
 
     "$@" >> "$INSTALL_LOG" 2>&1 &
     pid=$!
 
     if (( PROGRESS_TTY == 1 )); then
-        progress_animate "$pid" "$label" "$started"
+        while kill -0 "$pid" 2>/dev/null; do
+            progress_pending "$name" "$started" "$frame"
+
+            frame=$((frame + 1))
+
+            sleep "$PROGRESS_INTERVAL"
+        done
+    else
+        printf '  Installing %s (%s/%s)...\n' \
+            "$name" "$PROGRESS_CURRENT" "$PROGRESS_TOTAL"
     fi
 
     wait "$pid" || status=$?
 
-    elapsed=$(progress_duration "$((SECONDS - started))")
-
-    if (( PROGRESS_TTY == 1 )); then
-        printf '\r\033[2K'
-    fi
+    elapsed="$(progress_duration "$((SECONDS - started))")"
 
     if (( status == 0 )); then
-        printf '  \033[32m✓\033[0m %-22s Completed  %s\n' \
-            "$label" "$elapsed"
+        progress_installed \
+            "$name" \
+            "$(progress_size "$size_path")" \
+            "$elapsed"
     else
-        printf '  \033[31m✗\033[0m %-22s Failed     %s\n' \
-            "$label" "$elapsed"
+        progress_row "$name" "Failed" "-" "$elapsed"
 
         printf '  Exit code: %d\n' "$status"
         printf '  Log: %s\n' "$INSTALL_LOG"
@@ -151,64 +193,24 @@ progress_run() {
     return "$status"
 }
 
-progress_skip() {
-    printf '  \033[32m✓\033[0m %-22s \033[90mAlready installed\033[0m\n' \
-        "$1"
-}
-
-progress_plugin_size() {
-    local name="$1"
-    local path="$DATA_DIR/site/pack/core/opt/$name"
-    local size
-
-    if [[ -d "$path" ]]; then
-        size="$(du -sh "$path" 2>/dev/null | awk '{print $1}')" ||
-            size="-"
-
-        printf '%s\n' "${size:--}"
-    else
-        printf '%s\n' "-"
-    fi
-}
-
-progress_installed() {
-    local name="$1"
-    local size="${2:-}"
-
-    printf '  \033[32m✓\033[0m %-30s \033[32m%-14s\033[0m %9s\n' \
-        "$name" "Installed" "$size"
-}
-
-progress_pending() {
-    local label="$1"
-    local current="$2"
-    local total="$3"
-    local started="$4"
-    local frame="$5"
-
-    local frames=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
-    local spinner="${frames[$((frame % ${#frames[@]}))]}"
-    local elapsed
-
-    elapsed="$(progress_duration "$((SECONDS - started))")"
-
-    printf '\r\033[2K'
-    printf '  \033[35m%s\033[0m %-30s %3d/%d  %s' \
-        "$spinner" "$label" "$current" "$total" "$elapsed"
-}
-
 progress_summary() {
-    local label="$1"
-    local current="$2"
-    local total="$3"
-    local started="$4"
-
+    local title="$1"
     local elapsed
-    elapsed="$(progress_duration "$((SECONDS - started))")"
+
+    elapsed="$(progress_duration "$((SECONDS - PROGRESS_STARTED))")"
 
     printf '\n'
-    printf '  \033[32m✓\033[0m %-30s %3d/%d  %s\n' \
-        "$label" "$current" "$total" "$elapsed"
+
+    if (( PROGRESS_CURRENT != PROGRESS_TOTAL )); then
+        progress_row "$title" "Failed" "-" "$elapsed"
+        return 1
+    fi
+
+    printf '  \033[32m✓\033[0m %-30s %28s  %7s  %s\n' \
+        "$title" \
+        "" \
+        "$PROGRESS_CURRENT/$PROGRESS_TOTAL" \
+        "$elapsed"
 }
 
 progress_plugins_read() {
@@ -225,82 +227,60 @@ progress_plugins_read() {
         '
 }
 
-progress_next_plugin() {
-    local plugins="$1"
-    local completed="$2"
-    local name
-
-    while IFS= read -r name; do
-        [[ -z "$name" ]] && continue
-
-        if ! grep -Fxq -- "$name" <<< "$completed"; then
-            printf '%s\n' "$name"
-            return 0
-        fi
-    done <<< "$plugins"
-
-    return 0
-}
-
 progress_run_plugins() {
-    local total="$1"
-	local plugins="$2"
-    shift 2
+    local plugins="$1"
+    shift
 
     local pid
     local status=0
-    local current=0
-    local displayed=0
     local frame=0
     local started="$SECONDS"
     local name
-	local pending
+    local completed
+    local displayed=""
 
     "$@" >> "$INSTALL_LOG" 2>&1 &
     pid=$!
 
     while true; do
-        current=0
+        completed="$(progress_plugins_read)"
 
         while IFS= read -r name; do
             [[ -z "$name" ]] && continue
 
-            current=$((current + 1))
-
-            if (( current > displayed )); then
-                if (( PROGRESS_TTY == 1 )); then
-                    printf '\r\033[2K'
-                fi
-
-				progress_installed "$name" "$(progress_plugin_size "$name")"
+            if ! grep -Fxq -- "$name" <<< "$plugins"; then
+                continue
             fi
-        done < <(progress_plugins_read)
 
-        displayed="$current"
+            if grep -Fxq -- "$name" <<< "$displayed"; then
+                continue
+            fi
+
+            progress_installed \
+                "$name" \
+                "$(progress_size "$DATA_DIR/site/pack/core/opt/$name")"
+
+            displayed="${displayed}"$'\n'"${name}"
+
+        done <<< "$completed"
 
         if ! kill -0 "$pid" 2>/dev/null; then
             break
         fi
 
         if (( PROGRESS_TTY == 1 )); then
-            if (( current < total )); then
-				pending="$(progress_next_plugin \
-					"$plugins" \
-					"$(progress_plugins_read)")"
-
-				progress_pending \
-					"${pending:-Pending plugins}" \
-					"$current" \
-					"$total" \
-					"$started" \
-					"$frame"
-			else
+            if (( PROGRESS_CURRENT < PROGRESS_TOTAL )); then
                 progress_pending \
-                    "Finalizing Neovim" \
-                    "$current" \
-                    "$total" \
+                    "Neovim plugins" \
                     "$started" \
-                    "$frame"
+                    "$frame" \
+                    "Installing"
+            else
+                progress_pending \
+                    "Neovim plugins" \
+                    "$started" \
+                    "$frame" \
+                    "Finalizing"
             fi
         fi
 
@@ -311,28 +291,16 @@ progress_run_plugins() {
 
     wait "$pid" || status=$?
 
-    if (( PROGRESS_TTY == 1 )); then
-        printf '\r\033[2K'
-    fi
+    progress_clear
 
     if (( status != 0 )); then
-        printf '  \033[31m✗\033[0m Plugin installation failed\n'
+        progress_row "Neovim plugins" "Failed"
+
         printf '  Exit code: %d\n' "$status"
         printf '  Log: %s\n' "$INSTALL_LOG"
 
         return "$status"
     fi
 
-    if (( current != total )); then
-        printf '  \033[31m✗\033[0m Unexpected plugin count: %d/%d\n' \
-            "$current" "$total"
-
-        return 1
-    fi
-
-    progress_summary \
-        "Plugins installed" \
-        "$current" \
-        "$total" \
-        "$started"
+    progress_summary "Plugins installed"
 }

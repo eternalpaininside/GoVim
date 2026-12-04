@@ -40,3 +40,18 @@ detect_arch() {
         *)             die "Unsupported architecture" ;;
     esac
 }
+
+path_size() {
+    local path="$1"
+    local size
+
+    if [[ ! -e "$path" ]]; then
+        printf '%s\n' "-"
+        return 0
+    fi
+
+    size="$(du -sh "$path" 2>/dev/null | awk '{print $1}')" ||
+        size="-"
+
+    printf '%s\n' "${size:--}"
+}

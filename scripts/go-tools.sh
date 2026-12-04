@@ -39,7 +39,7 @@ ensure_go_tools() {
 
     export PATH="$go_bin:$PATH"
 
-    progress_section "Go tools"
+    progress_section "Go tools" "${#GO_TOOLS[@]}"
 
     for entry in "${GO_TOOLS[@]}"; do
         name="${entry%%|*}"
@@ -50,13 +50,16 @@ ensure_go_tools() {
             continue
         fi
 
-        progress_run "$name" \
+        progress_run \
+            "$name" \
+            "$go_bin/$name" \
             env GOBIN="$go_bin" \
             go install "$module@latest" ||
             die "Failed to install $name"
 
-        if ! has_command "$name"; then
-            die "$name was installed but is not available"
-        fi
+        has_command "$name" ||
+            die "$name is not available after installation"
     done
+
+    progress_summary "Go tools ready"
 }

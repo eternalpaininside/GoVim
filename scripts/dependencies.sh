@@ -11,23 +11,8 @@ SYSTEM_DEPENDENCIES=(
     unzip
     cc
     tree-sitter
-	jq
+    jq
 )
-
-check_dependencies() {
-    local dependency
-
-    MISSING_DEPENDENCIES=()
-
-    for dependency in "${SYSTEM_DEPENDENCIES[@]}"; do
-        if has_command "$dependency"; then
-            progress_skip "$dependency"
-        else
-            log_warning "$dependency is missing"
-            MISSING_DEPENDENCIES+=("$dependency")
-        fi
-    done
-}
 
 brew_package() {
     case "$1" in
@@ -37,72 +22,70 @@ brew_package() {
     esac
 }
 
-install_macos_dependencies() {
+ensure_system_dependencies() {
+    local os="$1"
     local dependency
     local package
+    local answer
+    local missing=0
 
-    if ! has_command brew; then
-        die "Homebrew is required: https://brew.sh"
+    progress_section \
+        "System dependencies" \
+        "${#SYSTEM_DEPENDENCIES[@]}"
+
+    for dependency in "${SYSTEM_DEPENDENCIES[@]}"; do
+        if ! has_command "$dependency"; then
+            missing=$((missing + 1))
+        fi
+    done
+
+    if (( missing > 0 )); then
+        log_warning "Missing dependencies: $missing"
+
+        read -r -p "Install missing dependencies? [y/N]: " answer
+
+        case "$answer" in
+            y|Y|yes|YES) ;;
+            *) die "Installation cancelled" ;;
+        esac
+
+        case "$os" in
+            macos)
+                has_command brew ||
+                    die "Homebrew is required: https://brew.sh"
+                ;;
+            linux)
+                die "Automatic installation on Linux is not implemented yet"
+                ;;
+            *)
+                die "Unsupported operating system"
+                ;;
+        esac
+
+        printf '\n'
     fi
 
-    for dependency in "${MISSING_DEPENDENCIES[@]}"; do
-		if has_command "$dependency"; then
-			continue
-		fi
+    for dependency in "${SYSTEM_DEPENDENCIES[@]}"; do
+        if has_command "$dependency"; then
+            progress_skip "$dependency"
+            continue
+        fi
+
         if [[ "$dependency" == "cc" ]]; then
             die "Install Xcode Command Line Tools: xcode-select --install"
         fi
 
         package="$(brew_package "$dependency")"
 
-		progress_run "$package" brew install "$package" ||
-			die "Failed to install $package"
-	
-	done
-}
+        progress_run \
+            "$dependency" \
+            "$(brew --cellar)/$package" \
+            brew install "$package" ||
+            die "Failed to install $package"
 
-ensure_system_dependencies() {
-    local os="$1"
-    local answer
+        has_command "$dependency" ||
+            die "$dependency is not available after installation"
+    done
 
-	progress_section "System dependencies"
-    
-    check_dependencies
-
-    if [[ ${#MISSING_DEPENDENCIES[@]} -eq 0 ]]; then
-        log_success "All system dependencies are installed"
-        return 0
-    fi
-
-    printf '\n'
-    log_warning "Missing dependencies: ${#MISSING_DEPENDENCIES[@]}"
-
-    read -r -p "Install missing dependencies? [y/N]: " answer
-
-    case "$answer" in
-        y|Y|yes|YES) ;;
-        *) die "Installation cancelled" ;;
-    esac
-
-    case "$os" in
-        macos)
-            install_macos_dependencies
-            ;;
-        linux)
-            die "Automatic installation on Linux is not implemented yet"
-            ;;
-        *)
-            die "Unsupported operating system"
-            ;;
-    esac
-
-    printf '\n'
-
-    check_dependencies
-
-    if [[ ${#MISSING_DEPENDENCIES[@]} -ne 0 ]]; then
-        die "Some dependencies are still missing"
-    fi
-
-    log_success "All system dependencies are installed"
+    progress_summary "System dependencies ready"
 }

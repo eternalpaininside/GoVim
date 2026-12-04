@@ -9,7 +9,7 @@ source "$ROOT_DIR/scripts/dependencies.sh"
 source "$ROOT_DIR/scripts/go-tools.sh"
 source "$ROOT_DIR/scripts/bootstrap.sh"
 source "$ROOT_DIR/scripts/progress.sh"
-
+source "$ROOT_DIR/scripts/launcher.sh"
 
 APP_NAME="govim"
 
@@ -22,7 +22,7 @@ CONFIG_DIR="$CONFIG_HOME/$APP_NAME"
 DATA_DIR="$DATA_HOME/$APP_NAME"
 STATE_DIR="$STATE_HOME/$APP_NAME"
 CACHE_DIR="$CACHE_HOME/$APP_NAME"
-BIN_DIR="$HOME/.local/bin"
+BIN_DIR="${GOVIM_BIN_DIR:-$HOME/.local/bin}"
 
 main() {
     local os
@@ -46,6 +46,7 @@ main() {
 	bootstrap_plugins
 	bootstrap_parsers
 	bootstrap_mason
+	install_launcher
 }
 
 main "$@"
