@@ -32,7 +32,6 @@ require("lualine").setup({
 				"snacks_picker_input",
 				"snacks_picker_preview",
 				"Outline",
-				"Trouble",
 			},
 		}
 	},
@@ -316,6 +315,9 @@ require("snacks").setup({
 			unmerged = "!",
 		},
 	},
+	lazygit = {
+		enabled = false,
+	}
 })
 
 -- 7
@@ -597,23 +599,6 @@ require("diffview").setup({
 	use_icons = true,
 })
 
--- 21
-vim.pack.add({
-	{ src = "https://github.com/folke/trouble.nvim" },
-})
-
-require("trouble").setup({
-	auto_close = true,
-	auto_preview = true,
-	focus = true,
-	follow = true,
-
-	win = {
-		position = "bottom",
-		size = 12,
-	},
-})
-
 -- 22
 vim.pack.add({
 	{ src = "https://github.com/folke/todo-comments.nvim" },
@@ -682,39 +667,7 @@ require("conform").setup({
 
 -- 27
 vim.pack.add({
-	{ src = "https://github.com/mfussenegger/nvim-dap" },
 	{ src = "https://github.com/nvim-neotest/nvim-nio" },
-	{ src = "https://github.com/rcarriga/nvim-dap-ui" },
-	{ src = "https://github.com/leoluz/nvim-dap-go" },
-})
-
-local dap = require("dap")
-local dapui = require("dapui")
-
-require("dap-go").setup({})
-dapui.setup({})
-
-dap.listeners.after.event_initialized["dapui"] = function()
-	dapui.open()
-end
-
-dap.listeners.before.event_terminated["dapui"] = function()
-	dapui.close()
-end
-
-dap.listeners.before.event_exited["dapui"] = function()
-	dapui.close()
-end
-
-vim.fn.sign_define("DapBreakpoint", {
-	text = "●",
-	texthl = "DiagnosticError",
-})
-
-vim.fn.sign_define("DapStopped", {
-	text = "▶",
-	texthl = "DiagnosticWarn",
-	linehl = "Visual",
 })
 
 -- 28
@@ -743,13 +696,6 @@ require("neotest").setup({
 	},
 })
 
--- 29
-vim.pack.add({
-	{ src = "https://github.com/stevearc/overseer.nvim" },
-})
-
-require("overseer").setup({})
-
 -- 30
 vim.pack.add({
 	{ src = "https://github.com/tpope/vim-dadbod" },
@@ -761,26 +707,12 @@ vim.g.db_ui_use_nerd_fonts = 1
 vim.g.db_ui_winwidth = 35
 vim.g.db_ui_show_database_icon = 1
 
--- 31
-vim.pack.add({
-	{ src = "https://github.com/folke/flash.nvim" },
-})
-
-require("flash").setup({})
-
 -- 32
 vim.pack.add({
 	{ src = "https://github.com/MagicDuck/grug-far.nvim" },
 })
 
 require("grug-far").setup({})
-
--- 33
-vim.pack.add({
-	{ src = "https://github.com/ThePrimeagen/refactoring.nvim" },
-})
-
-require("refactoring").setup({})
 
 -- 34
 vim.pack.add({
@@ -814,55 +746,6 @@ require("nvim-treesitter-textobjects").setup({
 	},
 })
 
--- 35
-vim.pack.add({
-	{
-		src = "https://github.com/nvim-mini/mini.splitjoin",
-	},
-})
-
-local splitjoin = require("mini.splitjoin")
-
-local add_comma = splitjoin.gen_hook.add_trailing_separator()
-local del_comma = splitjoin.gen_hook.del_trailing_separator()
-
-splitjoin.setup({
-	mappings = {
-		toggle = "gS",
-		split = "",
-		join = "",
-	},
-
-	detect = {
-		brackets = { "%b()" },
-		separator = ",",
-	},
-
-	split = {
-		hooks_post = {
-			function(positions)
-				if vim.bo.filetype == "go" then
-					return add_comma(positions)
-				end
-
-				return positions
-			end,
-		},
-	},
-
-	join = {
-		hooks_post = {
-			function(positions)
-				if vim.bo.filetype == "go" then
-					return del_comma(positions)
-				end
-
-				return positions
-			end,
-		},
-	},
-})
-
 vim.pack.add({
 	{
 		src = "https://github.com/chrisgrieser/nvim-spider",
@@ -873,41 +756,6 @@ require("spider").setup({
 	skipInsignificantPunctuation = true,
 	subwordMovement = true,
 	customPatterns = {},
-})
-
--- 36
-vim.pack.add({
-	{
-		src = "https://github.com/jake-stewart/multicursor.nvim",
-	},
-})
-
-require("multicursor-nvim").setup()
-
-vim.pack.add({
-	{
-		src = "https://github.com/gbprod/yanky.nvim",
-	},
-})
-
--- Yanky
-require("yanky").setup({
-	ring = {
-		history_length = 200,
-		storage = "shada",
-		sync_with_numbered_registers = true,
-		cancel_event = "update",
-	},
-
-	system_clipboard = {
-		sync_with_ring = true,
-	},
-
-	highlight = {
-		on_put = true,
-		on_yank = true,
-		timer = 200,
-	},
 })
 
 vim.pack.add({

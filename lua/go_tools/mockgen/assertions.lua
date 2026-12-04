@@ -151,20 +151,6 @@ local function choose_alias(root, source)
     return alias
 end
 
-local function resolve_entries(options)
-    if options.mode ~= "source" then
-        return options.entries
-    end
-
-    local interfaces = require(
-        "go_tools.mockgen.interfaces"
-    )
-
-    return interfaces.from_file(
-        options.entries[1].file
-    )
-end
-
 local function insert_at(source, offset, content)
     return source:sub(1, offset)
         .. content
@@ -315,7 +301,7 @@ function M.apply(source, options, import_path)
             end
         end
 
-        local entries = resolve_entries(options)
+        local entries = options.entries
 
         if #entries == 0 then
             error("No interfaces found for assertions")

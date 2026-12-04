@@ -110,11 +110,6 @@ function M.validate(options)
 		return nil, "Destination must be a Go file"
 	end
 
-	if options.mode ~= "package"
-		and options.mode ~= "source" then
-		return nil, "Invalid generation mode"
-	end
-
 	local first = options.entries[1]
 
 	local used_names = {}
@@ -133,11 +128,6 @@ function M.validate(options)
 			or entry.import_path ~= first.import_path then
 			return nil,
 				"Interfaces belong to different source packages"
-		end
-
-		if options.mode == "source"
-			and entry.file ~= first.file then
-			return nil, "Source mode requires one source file"
 		end
 
 		if vim.fn.filereadable(entry.file) ~= 1 then
@@ -159,11 +149,6 @@ function M.validate(options)
 		end
 	end
 
-	if options.mode == "source"
-		and options.build_flags ~= "" then
-		return nil, "Build flags require package mode"
-	end
-
 	local valid, err = validate_extra_args(
 		options.extra_args
 	)
@@ -183,11 +168,6 @@ function M.validate(options)
 	end
 
 	if origin.is_external(first) then
-		if options.mode ~= "package" then
-			return nil,
-				"External interfaces require package mode"
-		end
-
 		if type(first.import_path) ~= "string"
 			or first.import_path == "" then
 			return nil,
@@ -352,29 +332,23 @@ function M.build_command(options, import_path)
 
 	vim.list_extend(args, options.extra_args)
 
-	if options.mode == "source" then
-		table.insert(
-			args,
-			"-source=" .. options.entries[1].file
-		)
-	else
-		local interfaces = {}
+	local interfaces = {}
 
-		for _, entry in ipairs(options.entries) do
-			table.insert(interfaces, entry.name)
-		end
-
-		table.insert(
-			args,
-			origin.is_external(first)
-			and import_path
-			or "."
-		)
-		table.insert(
-			args,
-			table.concat(interfaces, ",")
-		)
+	for _, entry in ipairs(options.entries) do
+		table.insert(interfaces, entry.name)
 	end
+
+	table.insert(
+		args,
+		origin.is_external(first)
+		and import_path
+		or "."
+	)
+
+	table.insert(
+		args,
+		table.concat(interfaces, ",")
+	)
 
 	return args
 end

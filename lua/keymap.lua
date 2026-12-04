@@ -142,10 +142,6 @@ map("n", "<leader>o", "<cmd>Outline<CR>",
 	{ desc = "File structure" })
 
 -- Git
-map("n", "<leader>gg", function()
-	Snacks.lazygit()
-end, { desc = "LazyGit" })
-
 map("n", "<leader>gd", "<cmd>DiffviewOpen<CR>",
 	{ desc = "Git diff" })
 
@@ -168,15 +164,12 @@ map("n", "<leader>gr", function()
 end, { desc = "reset changes" })
 
 -- Diagnostics
-map("n", "<leader>xx", "<cmd>Trouble diagnostics toggle<CR>",
-	{ desc = "Project problems" })
-
-map("n", "<leader>xb",
-	"<cmd>Trouble diagnostics toggle filter.buf=0<CR>",
-	{ desc = "File problems" })
-
-map("n", "<leader>xt", "<cmd>TodoTrouble<CR>",
-	{ desc = "TODO comments" })
+map("n", "<leader>xt", function()
+	require("fzf-lua").grep({
+		search = "TODO|FIXME|HACK|NOTE|BUG|WARN|PERF|TEST",
+		no_esc = true,
+	})
+end, { desc = "TODO comments" })
 
 -- Formatting
 map("n", "<leader>vf", function()
@@ -185,35 +178,6 @@ map("n", "<leader>vf", function()
 		lsp_format = "fallback",
 	})
 end, { desc = "Format code" })
-
--- Debugging
-map("n", "<F5>", function()
-	require("dap").continue()
-end, { desc = "Start debugging" })
-
-map("n", "<F9>", function()
-	require("dap").toggle_breakpoint()
-end, { desc = "Toggle breakpoint" })
-
-map("n", "<F10>", function()
-	require("dap").step_over()
-end, { desc = "Step over" })
-
-map("n", "<F11>", function()
-	require("dap").step_into()
-end, { desc = "Step into" })
-
-map("n", "<F12>", function()
-	require("dap").step_out()
-end, { desc = "Step out" })
-
-map("n", "<leader>du", function()
-	require("dapui").toggle()
-end, { desc = "Debugger UI" })
-
-map("n", "<leader>dq", function()
-	require("dap").terminate()
-end, { desc = "Stop debugging" })
 
 -- Tests
 map("n", "<leader>tt", function()
@@ -236,36 +200,14 @@ map("n", "<leader>to", function()
 	require("neotest").output.open({ enter = true })
 end, { desc = "Test output" })
 
--- Tasks
-map("n", "<leader>rr", "<cmd>OverseerRun<CR>",
-	{ desc = "Run task" })
-
-map("n", "<leader>rt", "<cmd>OverseerToggle<CR>",
-	{ desc = "Task manager" })
-
 -- Database
 map("n", "<leader>db", "<cmd>DBUIToggle<CR>",
 	{ desc = "Database explorer" })
-
 
 -- Search and replace
 map("n", "<leader>sr", function()
 	require("grug-far").open()
 end, { desc = "Search and replace" })
-
--- Flash
-map({ "n", "x", "o" }, "s", function()
-	require("flash").jump()
-end, { desc = "Flash jump" })
-
-map({ "n", "x", "o" }, "S", function()
-	require("flash").treesitter()
-end, { desc = "Flash Treesitter" })
-
--- Refactoring
-map({ "n", "x" }, "<leader>vr", function()
-	require("refactoring").select_refactor()
-end, { desc = "Refactoring" })
 
 -- LSP navigation
 map("n", "gd", vim.lsp.buf.definition,
@@ -365,75 +307,6 @@ for _, motion in ipairs({ "w", "e", "b", "ge" }) do
 		desc = "Spider" .. motion,
 	})
 end
-
--- Multicursor
-local mc = require("multicursor-nvim")
-
--- Add cursors
-map({ "n", "x" }, "<leader>mk", function()
-	mc.lineAddCursor(-1)
-end, { desc = "Add cursor above" })
-
-map({ "n", "x" }, "<leader>mj", function()
-	mc.lineAddCursor(1)
-end, { desc = "Add cursor below" })
-
--- Select matches
-map({ "n", "x" }, "<leader>mn", function()
-	mc.matchAddCursor(1)
-end, { desc = "Add next match" })
-
-map({ "n", "x" }, "<leader>mp", function()
-	mc.matchAddCursor(-1)
-end, { desc = "Add previous match" })
-
-map({ "n", "x" }, "<leader>ms", function()
-	mc.matchSkipCursor(1)
-end, { desc = "Skip next match" })
-
-map({ "n", "x" }, "<leader>ma", function()
-	mc.matchAllAddCursors()
-end, { desc = "Add all matches" })
-
--- Navigate between cursors
-map({ "n", "x" }, "<leader>mh", mc.prevCursor, {
-	desc = "Previous cursor",
-})
-
-map({ "n", "x" }, "<leader>ml", mc.nextCursor, {
-	desc = "Next cursor",
-})
-
--- Delete cursor
-map({ "n", "x" }, "<leader>md", mc.deleteCursor, {
-	desc = "Delete cursor",
-})
-
--- Clear all cursors
-map("n", "<leader>mq", function()
-	mc.clearCursors()
-end, { desc = "Clear all cursors" })
-
--- Yanky
-map({ "n", "x" }, "y", "<Plug>(YankyYank)", {
-	desc = "Yank text",
-})
-
-map({ "n", "x" }, "p", "<Plug>(YankyPutAfter)", {
-	desc = "Paste after",
-})
-
-map({ "n", "x" }, "P", "<Plug>(YankyPutBefore)", {
-	desc = "Paste before",
-})
-
-map("n", "<leader>yp", "<Plug>(YankyCycleForward)", {
-	desc = "Next yank",
-})
-
-map("n", "<leader>yn", "<Plug>(YankyCycleBackward)", {
-	desc = "Previous yank",
-})
 
 map("n", "<leader>yh", function()
 	require("fzf-lua").registers()

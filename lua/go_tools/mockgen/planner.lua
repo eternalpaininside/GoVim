@@ -39,7 +39,6 @@ local function create_task(entries, settings)
 		auto_format = settings.auto_format,
 		overwrite = settings.overwrite,
 		autosave = settings.autosave,
-		mode = "package",
 	}
 	local strategy = resolve_strategy(first, settings)
 
