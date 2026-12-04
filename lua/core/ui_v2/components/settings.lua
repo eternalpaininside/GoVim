@@ -22,7 +22,7 @@ local function apply(screen, callback, ...)
 	return true
 end
 
-function M.category(doc, component, screen)
+function M.category(doc, component)
 	local category = component.category
 	local adapter = component.adapter
 

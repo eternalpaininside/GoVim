@@ -4,7 +4,6 @@ local interfaces = require("go_tools.mockgen.interfaces")
 local generator = require("go_tools.mockgen.generator")
 local planner = require("go_tools.mockgen.planner")
 local runner = require("go_tools.mockgen.runner")
-local config = require("go_tools.mockgen.config")
 
 local quick_execution = nil
 

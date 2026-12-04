@@ -2,11 +2,6 @@ local M = {}
 
 function M.select(buf, callback)
 	local fzf = require("fzf-lua")
-
-	local current_dir = vim.fs.dirname(
-		vim.api.nvim_buf_get_name(buf)
-	)
-
 	fzf.lsp_live_workspace_symbols({
 		prompt = "Interfaces> ",
 

@@ -105,18 +105,6 @@ local schema = {
 		},
 	},
 	{
-		key = "default_tab",
-		label = "Default tab",
-		kind = "enum",
-		values = {
-			"Overview",
-			"Packages",
-			"Files",
-			"History",
-		},
-		default = "Overview",
-	},
-	{
 		key = "default_sort",
 		label = "Default sort",
 		kind = "enum",

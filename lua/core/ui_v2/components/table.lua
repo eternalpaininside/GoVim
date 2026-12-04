@@ -331,7 +331,6 @@ local function prepare_rows(
 end
 
 local function choose_sort(
-	component,
 	columns,
 	state,
 	screen
@@ -416,7 +415,6 @@ local function create_actions(component, columns, state)
 				)
 			else
 				choose_sort(
-					component,
 					columns,
 					state,
 					screen

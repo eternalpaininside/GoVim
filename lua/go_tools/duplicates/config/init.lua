@@ -1,5 +1,3 @@
-local M = {}
-
 local core = require("core.config")
 
 local config_path = vim.fn.stdpath("data")
@@ -204,7 +202,7 @@ local function validate(section, key, value)
 	return true
 end
 
-M = core.nested({
+local M = core.nested({
 	title = "Duplicate Detection",
 	path = config_path,
 

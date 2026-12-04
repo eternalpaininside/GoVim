@@ -555,9 +555,9 @@ function M.generate(options, callback)
 		verifier.verify(
 			options,
 			temporary,
-			function(valid, err)
-				if not valid then
-					finish(nil, err)
+			function(verified, verify_error)
+				if not verified then
+					finish(nil, verify_error)
 					return
 				end
 
@@ -586,9 +586,9 @@ function M.generate(options, callback)
 		end)
 	end
 
-	M.get_import_path(options, function(import_path, err)
+	M.get_import_path(options, function(import_path, import_error)
 		if not import_path then
-			finish(nil, err)
+			finish(nil, import_error)
 			return
 		end
 

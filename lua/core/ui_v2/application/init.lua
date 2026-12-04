@@ -302,7 +302,7 @@ function Application:compile_component(source, tab, index)
 		)
 
 		if tab.provider and not component.row_id then
-			component.row_id = function(row, index)
+			component.row_id = function(row, row_index)
 				return tab.provider:identity(row)
 					or index
 			end
@@ -646,10 +646,10 @@ function Application:compile_layout(tab)
 
 		panel.actions = {}
 
-		for key, definition in pairs(
+		for key, action_definition in pairs(
 			child.actions or {}
 		) do
-			local action = definition
+			local action = action_definition
 
 			panel.actions[key] = function(current)
 				local row = current:selected()

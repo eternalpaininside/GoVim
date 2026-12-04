@@ -138,7 +138,7 @@ function M.open(benchmark, output, context, options)
 	end
 
 
-	local function load_profile(context, target_tab)
+	local function load_profile(profile_context, target_tab)
 		if session.switching
 			or not application
 			or not application:valid()
@@ -149,7 +149,7 @@ function M.open(benchmark, output, context, options)
 		session.switching = true
 
 		require("go_tools.pprof").analyze(
-			context,
+			profile_context,
 
 			function(new_output, new_context)
 				session.switching = false

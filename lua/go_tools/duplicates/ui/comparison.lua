@@ -393,10 +393,10 @@ function M.open(
 		local cursor =
 			api.nvim_win_get_cursor(window)
 
-		local row = fragment.first
+		local source_row = fragment.first
 			+ cursor[1] - 1
 
-		local col = cursor[2]
+		local source_col = cursor[2]
 
 		if not close() then
 			return
@@ -406,8 +406,8 @@ function M.open(
 			local occurrence =
 				vim.deepcopy(fragment.occurrence)
 
-			occurrence.row = row - 1
-			occurrence.col = col
+			occurrence.row = source_row - 1
+			occurrence.col = source_col
 
 			callbacks.open_source(occurrence)
 		end

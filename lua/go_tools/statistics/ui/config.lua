@@ -2,7 +2,7 @@ local M = {}
 
 local config = require("go_tools.statistics.config")
 local ui = require("core.ui_v2")
-local adapter = require("core.ui.settings.adapter")
+local adapter = require("core.ui_v2.settings.adapter")
 
 local categories = {
 	{

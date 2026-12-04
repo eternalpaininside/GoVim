@@ -126,7 +126,7 @@ local function build_rows(data)
 	return rows
 end
 
-local function components(context, session)
+local function components(session)
 	if not session.data then
 		return {
 			{
@@ -353,8 +353,8 @@ function M.tab(result, session)
 		label = "Comparison",
 		navigation = "free",
 
-		components = function(context)
-			return components(context, session)
+		components = function()
+			return components(session)
 		end,
 
 		footer = function()

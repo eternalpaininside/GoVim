@@ -38,12 +38,12 @@ local function get_results(path)
 
 	for name, kind in vim.fs.dir(directory) do
 		if kind == "file" and name:match("%.txt$") then
-			local path = directory .. "/" .. name
+			local result_path = directory .. "/" .. name
 
 			table.insert(results, {
 				name = name:gsub("%.txt$", ""),
-				path = path,
-				time = vim.fn.getftime(path),
+				path = result_path,
+				time = vim.fn.getftime(result_path),
 			})
 		end
 	end
