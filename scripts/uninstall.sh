@@ -31,12 +31,89 @@ verify_uninstall_state() {
     status="$(cat "$status_file")"
 
     case "$status" in
-        completed|in_progress)
+        completed|in_progress|uninstalling|uninstalled)
             ;;
         *)
             die "Invalid installation state: $status"
             ;;
     esac
+}
+
+verify_uninstall_paths() {
+    local path
+    local physical
+    local parent
+    local resolved=()
+    local i
+    local j
+
+    for path in \
+        "$CONFIG_DIR" \
+        "$DATA_DIR" \
+        "$STATE_DIR" \
+        "$CACHE_DIR" \
+        "$BIN_DIR/govim"
+    do
+        [[ "$path" == /* ]] ||
+            die "Path must be absolute: $path"
+
+        [[ ! -L "$path" ]] ||
+            die "Symbolic link is not allowed: $path"
+
+        parent="$(dirname "$path")"
+
+        [[ -d "$parent" ]] ||
+            die "Parent directory is missing: $parent"
+
+        physical="$(cd -P "$parent" && pwd -P)" ||
+            die "Unable to resolve path: $path"
+
+        physical="${physical%/}/$(basename "$path")"
+
+        case "$physical" in
+            /|"$HOME"|"$ROOT_DIR")
+                die "Unsafe path: $physical"
+                ;;
+        esac
+
+        case "$ROOT_DIR/" in
+            "$physical/"*)
+                die "Path contains source repository: $physical"
+                ;;
+        esac
+
+        resolved+=("$physical")
+    done
+
+    for ((i = 0; i < ${#resolved[@]}; i++)); do
+        for ((j = i + 1; j < ${#resolved[@]}; j++)); do
+            case "${resolved[$i]}/" in
+                "${resolved[$j]}/"*)
+                    die "Installation paths overlap"
+                    ;;
+            esac
+
+            case "${resolved[$j]}/" in
+                "${resolved[$i]}/"*)
+                    die "Installation paths overlap"
+                    ;;
+            esac
+        done
+    done
+}
+
+verify_uninstall_launcher() {
+    local launcher="$BIN_DIR/govim"
+
+    if [[ ! -e "$launcher" && ! -L "$launcher" ]]; then
+        return 0
+    fi
+
+    [[ -f "$launcher" && ! -L "$launcher" ]] ||
+        die "Invalid launcher: $launcher"
+
+    cmp -s "$launcher" <(launcher_content) ||
+        die "Existing launcher differs: $launcher"
 }
 
 print_uninstall_plan() {
@@ -72,4 +149,45 @@ confirm_uninstall() {
             die "Uninstallation cancelled"
             ;;
     esac
+}
+
+remove_uninstall_resource() {
+    local name="$1"
+    local path="$2"
+
+    local started="$SECONDS"
+    local size
+
+    if [[ ! -e "$path" && ! -L "$path" ]]; then
+        progress_complete "$name" "Skipped"
+        return 0
+    fi
+
+    size="$(progress_size "$path")"
+
+    if ! rm -rf -- "$path"; then
+        progress_row "$name" "Failed"
+        die "Failed to remove: $path"
+    fi
+
+    progress_complete \
+        "$name" \
+        "Removed" \
+        "$size" \
+        "$(progress_duration "$((SECONDS - started))")"
+}
+
+uninstall_resources() {
+    progress_section "Removing GoVim" 3
+
+    remove_uninstall_resource \
+        "Configuration" "$CONFIG_DIR"
+
+    remove_uninstall_resource \
+        "Cache" "$CACHE_DIR"
+
+    remove_uninstall_resource \
+        "Launcher" "$BIN_DIR/govim"
+
+    progress_summary "Resources removed"
 }

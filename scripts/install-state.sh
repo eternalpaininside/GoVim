@@ -70,6 +70,30 @@ prepare_install_state() {
             log_warning "Resuming interrupted installation"
             ;;
 
+		uninstalling)
+			verify_install_paths
+
+			die "Uninstallation is incomplete. Run ./uninstall.sh"
+			;;
+
+		uninstalled)
+			verify_install_paths
+
+			if [[ -e "$CONFIG_DIR" || -L "$CONFIG_DIR" ]]; then
+				die "Existing configuration: $CONFIG_DIR"
+			fi
+
+			if [[ -e "$BIN_DIR/govim" || -L "$BIN_DIR/govim" ]]; then
+				die "Existing launcher: $BIN_DIR/govim"
+			fi
+
+			write_install_state "in_progress"
+
+			INSTALL_RESUMING=1
+
+			log_info "Reinstalling GoVim with preserved data"
+			;;
+
         "")
             if [[ -e "$CONFIG_DIR" || -L "$CONFIG_DIR" ]]; then
                 die "Existing configuration: $CONFIG_DIR"

@@ -8,23 +8,47 @@ source "$ROOT_DIR/scripts/common.sh"
 source "$ROOT_DIR/scripts/paths.sh"
 source "$ROOT_DIR/scripts/lock.sh"
 source "$ROOT_DIR/scripts/install-state.sh"
+source "$ROOT_DIR/scripts/progress.sh"
+source "$ROOT_DIR/scripts/launcher.sh"
 source "$ROOT_DIR/scripts/uninstall.sh"
 
+
 main() {
+    local started="$SECONDS"
+
     parse_uninstall_arguments "$@"
+
+    if (( UNINSTALL_PURGE == 1 )); then
+        die "Full removal is not implemented yet"
+    fi
 
     trap release_install_lock EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
 
+    verify_uninstall_paths
+
     acquire_install_lock
 
     verify_uninstall_state
+    verify_uninstall_launcher
 
     print_uninstall_plan
     confirm_uninstall
 
-    log_success "Uninstallation confirmed"
+    write_install_state "uninstalling"
+
+    uninstall_resources
+
+    write_install_state "uninstalled"
+
+    printf '\n'
+    log_success "GoVim uninstalled successfully"
+
+    printf '\n  Preserved data:  %s\n' "$DATA_DIR"
+    printf '  Preserved state: %s\n' "$STATE_DIR"
+    printf '  Total time:      %s\n\n' \
+        "$(progress_duration "$((SECONDS - started))")"
 }
 
 main "$@"

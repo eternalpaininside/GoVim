@@ -67,7 +67,7 @@ progress_row() {
     local symbol
 
     case "$status" in
-        Installed|Copied|Verified)
+        Installed|Copied|Verified|Removed)
             color=32
             symbol="✓"
             ;;
