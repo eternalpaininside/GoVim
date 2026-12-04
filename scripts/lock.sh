@@ -20,17 +20,13 @@ acquire_install_lock() {
 
     INSTALL_LOCK_ACQUIRED=1
 
-    trap release_install_lock EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-
     printf '%s\n' "$$" > "$INSTALL_LOCK/pid"
 }
 
 release_install_lock() {
     if (( INSTALL_LOCK_ACQUIRED == 1 )); then
-        rm -f "$INSTALL_LOCK/pid"
-        rmdir "$INSTALL_LOCK"
+        rm -f "$INSTALL_LOCK/pid" || return 1
+        rmdir "$INSTALL_LOCK" || return 1
         INSTALL_LOCK_ACQUIRED=0
     fi
 }

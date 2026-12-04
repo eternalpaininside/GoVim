@@ -79,6 +79,10 @@ progress_row() {
             color=31
             symbol="✗"
             ;;
+		Interrupted)
+			color=33
+			symbol="!"
+			;;
         *)
             color=36
             symbol="•"
@@ -158,8 +162,15 @@ progress_run() {
 
     printf '\n==> %s\n' "$name" >> "$INSTALL_LOG"
 
+	ACTIVE_TASK="$name"
+
+	set -m
+
     "$@" >> "$INSTALL_LOG" 2>&1 &
     pid=$!
+
+	ACTIVE_PID="$pid"
+	set +m
 
     if (( PROGRESS_TTY == 1 )); then
         while kill -0 "$pid" 2>/dev/null; do
@@ -175,6 +186,9 @@ progress_run() {
     fi
 
     wait "$pid" || status=$?
+
+	ACTIVE_PID=""
+	ACTIVE_TASK=""
 
     elapsed="$(progress_duration "$((SECONDS - started))")"
 
@@ -252,8 +266,15 @@ progress_run_plugins() {
         fi
     done <<< "$plugins"
 
+	ACTIVE_TASK="Neovim plugins"
+
+	set -m
+
     "$@" >> "$INSTALL_LOG" 2>&1 &
     pid=$!
+
+	ACTIVE_PID="$pid"
+	set +m
 
     while true; do
         completed="$(progress_plugins_read)"
@@ -307,6 +328,9 @@ progress_run_plugins() {
     done
 
     wait "$pid" || status=$?
+
+	ACTIVE_PID=""
+	ACTIVE_TASK=""
 
     progress_clear
 

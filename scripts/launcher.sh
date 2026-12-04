@@ -51,6 +51,8 @@ install_launcher() {
 
     staging_file="$(mktemp "$BIN_DIR/.govim.XXXXXX")"
 
+	INSTALL_TEMP_PATH="$staging_file"
+
     if ! launcher_content > "$staging_file"; then
         rm -f "$staging_file"
         die "Failed to write launcher"
@@ -67,6 +69,7 @@ install_launcher() {
     fi
 
     rm -f "$staging_file"
+	INSTALL_TEMP_PATH=""
 
     progress_installed \
         "govim" \

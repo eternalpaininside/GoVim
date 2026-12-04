@@ -7,6 +7,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "$ROOT_DIR/scripts/common.sh"
 source "$ROOT_DIR/scripts/lock.sh"
+source "$ROOT_DIR/scripts/signals.sh"
 source "$ROOT_DIR/scripts/install-state.sh"
 source "$ROOT_DIR/scripts/dependencies.sh"
 source "$ROOT_DIR/scripts/versions.sh"
@@ -40,6 +41,7 @@ main() {
     os="$(detect_os)"
     arch="$(detect_arch)"
 
+	initialize_signals
 	acquire_install_lock
 	prepare_install_state
 	progress_init

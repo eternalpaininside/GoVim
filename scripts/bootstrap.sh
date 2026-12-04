@@ -72,6 +72,8 @@ install_configuration() {
 
     staging_dir="$(mktemp -d "$CONFIG_HOME/.govim-install.XXXXXX")"
 
+	INSTALL_TEMP_PATH="$staging_dir"
+
     for file in "${CONFIG_FILES[@]}"; do
         if ! cp "$ROOT_DIR/$file" "$staging_dir/"; then
             rm -rf "$staging_dir"
@@ -101,6 +103,7 @@ install_configuration() {
         die "Failed to install configuration"
     fi
 
+	INSTALL_TEMP_PATH=""
 	progress_summary "Configuration installed"
 }
 
@@ -147,6 +150,30 @@ bootstrap_plugins() {
         die "Failed to bootstrap Neovim plugins"
 }
 
+parser_is_installed() {
+    local parser="$1"
+    local path="$DATA_DIR/site/parser/$parser.so"
+
+    [[ -s "$path" ]] || return 1
+
+    env NVIM_APPNAME="$APP_NAME" \
+        GOVIM_PARSER="$parser" \
+        GOVIM_PARSER_PATH="$path" \
+        nvim --headless -u NONE -i NONE \
+        -c 'lua
+            local ok, loaded = pcall(
+                vim.treesitter.language.add,
+                vim.env.GOVIM_PARSER,
+                { path = vim.env.GOVIM_PARSER_PATH }
+            )
+
+            if not ok or not loaded then
+                vim.cmd("cquit")
+            end
+        ' \
+        -c 'qa!' >> "$INSTALL_LOG" 2>&1
+}
+
 bootstrap_parsers() {
     local parser
     local parsers=(go gomod gosum lua)
@@ -156,7 +183,16 @@ bootstrap_parsers() {
         "${#parsers[@]}"
 
     for parser in "${parsers[@]}"; do
-        progress_run \
+		if parser_is_installed "$parser"; then
+			progress_complete \
+				"$parser" \
+				"Already installed" \
+				"$(progress_size "$DATA_DIR/site/parser/$parser.so")"
+
+			continue
+		fi
+
+		progress_run \
             "$parser" \
             "$DATA_DIR/site/parser/$parser.so" \
             env NVIM_APPNAME="$APP_NAME" \
@@ -167,9 +203,18 @@ bootstrap_parsers() {
                     local lang = vim.env.GOVIM_PARSER
 
                     require("nvim-treesitter")
-                        .install({lang}):wait(300000)
+                        .install({lang}, { force = true })
+						:wait(300000)
 
-                    assert(vim.treesitter.language.add(lang))
+					local path = vim.fn.stdpath("data")
+						.. "/site/parser/"
+						.. lang
+						.. ".so"
+
+                    assert(
+						vim.treesitter.language.add(lang, { path = path }),
+						"Failed to load parser: " .. lang
+					)
                 end)
 
                 if not ok then
@@ -181,6 +226,18 @@ bootstrap_parsers() {
     done
 
     progress_summary "Parsers installed"
+}
+
+mason_package_is_installed() {
+    local package="$1"
+    local path="$DATA_DIR/mason/packages/$package"
+    local executable="$DATA_DIR/mason/bin/$package"
+
+    [[ -d "$path" ]] || return 1
+    [[ -x "$executable" ]] || return 1
+
+    "$executable" --version \
+        >> "$INSTALL_LOG" 2>&1
 }
 
 bootstrap_mason() {
@@ -196,6 +253,15 @@ bootstrap_mason() {
         "${#packages[@]}"
 
     for package in "${packages[@]}"; do
+		if mason_package_is_installed "$package"; then
+			progress_complete \
+				"$package" \
+				"Already installed" \
+				"$(progress_size "$DATA_DIR/mason/packages/$package")"
+
+			continue
+		fi
+
         progress_run \
             "$package" \
             "$DATA_DIR/mason/packages/$package" \
