@@ -423,20 +423,21 @@ function M.open(options)
 		end,
 	})
 
-	vim.api.nvim_create_autocmd("VimResized", {
-		group = self.augroup,
+	if options.auto_resize ~= false then
+		vim.api.nvim_create_autocmd("VimResized", {
+			group = self.augroup,
 
-		callback = function()
-			if self:valid() then
-				self:resize()
+			callback = function()
+				if self:valid() then
+					self:resize()
 
-				if options.on_resize then
-					options.on_resize(self)
+					if self:valid() and options.on_resize then
+						options.on_resize(self)
+					end
 				end
-			end
-		end,
-	})
-
+			end,
+		})
+	end
 	self:map("q", function()
 		self:close()
 	end)

@@ -189,6 +189,53 @@ function Screen:emit(name, ...)
 	end
 end
 
+function Screen:mount_layout(options)
+	if not self:valid() then
+		return nil
+	end
+
+	self:unmount_layout()
+
+	local embedded = require(
+		"core.ui_v2.layout.embedded"
+	)
+
+	self.layout = embedded.open(self, options)
+
+	self.layout_resize_subscription =
+		self:on("resize", function()
+			if self.layout then
+				self.layout:resize()
+			end
+		end)
+
+	return self.layout
+end
+
+function Screen:unmount_layout()
+	if self.layout_resize_subscription then
+		self.layout_resize_subscription()
+
+		self.layout_resize_subscription = nil
+	end
+
+	local layout = self.layout
+
+	self.layout = nil
+
+	if layout then
+		layout:close()
+	end
+end
+
+function Screen:panel(id)
+	if not self.layout then
+		return nil
+	end
+
+	return self.layout:panel(id)
+end
+
 function Screen:bind()
 	navigation.bind(self.events)
 
@@ -218,6 +265,8 @@ function Screen:cleanup()
 
 	self.closed = true
 
+	self:unmount_layout()
+
 	if self.events then
 		self.events:close()
 	end
@@ -234,6 +283,8 @@ function Screen:close()
 	if self.closed then
 		return
 	end
+
+	self:unmount_layout()
 
 	if self.window then
 		self.window:close()
@@ -279,6 +330,7 @@ function M.open(options)
 
 			relative = options.relative,
 			parent_win = options.parent_win,
+			auto_resize = options.auto_resize,
 
 			focusable = options.focusable,
 			zindex = options.zindex,
@@ -300,6 +352,7 @@ function M.open(options)
 
 			on_resize = function()
 				self:render()
+				self:emit("resize", self)
 			end,
 
 			on_close = function()
