@@ -51,9 +51,8 @@ ensure_system_dependencies() {
 
         case "$os" in
             macos)
-                has_command brew ||
-                    die "Homebrew is required: https://brew.sh"
-                ;;
+				ensure_homebrew
+				;;
             linux)
                 die "Automatic installation on Linux is not implemented yet"
                 ;;

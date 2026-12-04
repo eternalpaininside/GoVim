@@ -25,6 +25,35 @@ has_command() {
     command -v "$1" >/dev/null 2>&1
 }
 
+version_at_least() {
+    local current="$1"
+    local required="$2"
+
+    local -a current_parts
+    local -a required_parts
+    local i
+    local a
+    local b
+
+    IFS='.' read -r -a current_parts <<< "$current"
+    IFS='.' read -r -a required_parts <<< "$required"
+
+    for i in 0 1 2; do
+        a="${current_parts[$i]:-0}"
+        b="${required_parts[$i]:-0}"
+
+        if (( 10#$a > 10#$b )); then
+            return 0
+        fi
+
+        if (( 10#$a < 10#$b )); then
+            return 1
+        fi
+    done
+
+    return 0
+}
+
 detect_os() {
     case "$(uname -s)" in
         Darwin) printf 'macos\n' ;;
