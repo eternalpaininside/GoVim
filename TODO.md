@@ -10,6 +10,8 @@
 - [ ] Cross-filesystem operations
 - [ ] Extended symbolic link validation
 - [ ] Concurrent operations with different XDG paths
+- [ ] Prevent background plugin modifications during backup
+- [ ] Ensure consistent backup snapshots
 
 ### Backup management
 - [ ] Backup integrity verification
