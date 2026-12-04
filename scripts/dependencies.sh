@@ -11,6 +11,7 @@ SYSTEM_DEPENDENCIES=(
     unzip
     cc
     tree-sitter
+	jq
 )
 
 check_dependencies() {
@@ -45,6 +46,9 @@ install_macos_dependencies() {
     fi
 
     for dependency in "${MISSING_DEPENDENCIES[@]}"; do
+		if has_command "$dependency"; then
+			continue
+		fi
         if [[ "$dependency" == "cc" ]]; then
             die "Install Xcode Command Line Tools: xcode-select --install"
         fi

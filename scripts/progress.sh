@@ -159,9 +159,13 @@ progress_skip() {
 progress_plugin_size() {
     local name="$1"
     local path="$DATA_DIR/site/pack/core/opt/$name"
+    local size
 
     if [[ -d "$path" ]]; then
-        du -sh "$path" 2>/dev/null | awk '{print $1}'
+        size="$(du -sh "$path" 2>/dev/null | awk '{print $1}')" ||
+            size="-"
+
+        printf '%s\n' "${size:--}"
     else
         printf '%s\n' "-"
     fi
@@ -224,22 +228,18 @@ progress_plugins_read() {
 progress_next_plugin() {
     local plugins="$1"
     local completed="$2"
+    local name
 
-    printf '%s\n' "$plugins" |
-        awk -v completed="$completed" '
-            BEGIN {
-                n = split(completed, names, "\n")
+    while IFS= read -r name; do
+        [[ -z "$name" ]] && continue
 
-                for (i = 1; i <= n; i++) {
-                    installed[names[i]] = 1
-                }
-            }
+        if ! grep -Fxq -- "$name" <<< "$completed"; then
+            printf '%s\n' "$name"
+            return 0
+        fi
+    done <<< "$plugins"
 
-            NF && !installed[$0] {
-                print
-                exit
-            }
-        '
+    return 0
 }
 
 progress_run_plugins() {
@@ -272,7 +272,7 @@ progress_run_plugins() {
                     printf '\r\033[2K'
                 fi
 
-				progress_installed "$name" "$(progress_plugins_size "$name")"
+				progress_installed "$name" "$(progress_plugin_size "$name")"
             fi
         done < <(progress_plugins_read)
 

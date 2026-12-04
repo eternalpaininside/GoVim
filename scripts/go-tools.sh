@@ -9,6 +9,7 @@ GO_TOOLS=(
     "gotests|github.com/cweill/gotests/gotests"
     "impl|github.com/josharian/impl"
     "golangci-lint|github.com/golangci/golangci-lint/v2/cmd/golangci-lint"
+	"yamlfmt|github.com/google/yamlfmt/cmd/yamlfmt"
 )
 
 resolve_go_bin() {

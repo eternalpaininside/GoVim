@@ -425,15 +425,13 @@ vim.pack.add({
 	{ src = "https://github.com/nvim-treesitter/nvim-treesitter" },
 })
 
-local parser_installation = require("nvim-treesitter").install({
-	"go",
-	"gomod",
-	"gosum",
-	"lua",
-})
-
-if vim.g.govim_bootstrap then
-	parser_installation:wait(300000)
+if not vim.g.govim_bootstrap then
+	require("nvim-treesitter").install({
+		"go",
+		"gomod",
+		"gosum",
+		"lua",
+	})
 end
 
 -- 12
@@ -665,10 +663,8 @@ require("conform").setup({
 	formatters_by_ft = {
 		go = { "goimports", "gofumpt" },
 		lua = { "stylua" },
-		json = { "prettier" },
-		yaml = { "prettier" },
-		html = { "prettier" },
-		css = { "prettier" },
+		json = { "jq" },
+		yaml = { "yamlfmt" },
 	},
 
 	format_on_save = {

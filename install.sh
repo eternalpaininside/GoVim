@@ -44,6 +44,8 @@ main() {
 	ensure_go_tools
 	install_configuration
 	bootstrap_plugins
+	bootstrap_parsers
+	bootstrap_mason
 }
 
 main "$@"
