@@ -104,4 +104,50 @@ function M.split(rect, options)
 	}
 end
 
+function M.render_separator(document, area, options)
+	local panels = M.split(area, options)
+
+	if not panels then
+		return
+	end
+
+	local direction =
+		options.direction or "horizontal"
+
+	if (options.gap or 1) == 0 then
+		for _ = 1, area.height do
+			document:add("")
+		end
+
+		return
+	end
+
+	if direction == "horizontal" then
+		local column = panels[1].col
+			+ panels[1].width
+
+		for _ = 1, area.height do
+			document:add(
+				string.rep(" ", column) .. "│",
+				{ color = "separator" }
+			)
+		end
+	else
+		local separator_row =
+			panels[1].height + 1
+
+		for row = 1, area.height do
+			if row == separator_row then
+				document:add(
+					string.rep(" ", area.col)
+					.. string.rep("─", area.width),
+					{ color = "separator" }
+				)
+			else
+				document:add("")
+			end
+		end
+	end
+end
+
 return M

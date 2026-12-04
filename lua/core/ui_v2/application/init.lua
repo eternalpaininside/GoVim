@@ -32,6 +32,31 @@ function Application:active()
 	return self.tabs[id or self.active_id]
 end
 
+function Application:panel(id)
+	if not self:valid() then
+		return nil
+	end
+
+	return self.screen:panel(id)
+end
+
+function Application:active_screen()
+	if not self:valid() then
+		return nil
+	end
+
+	if self.screen.layout then
+		local _, panel =
+			self.screen.layout:active_panel()
+
+		if panel and panel:valid() then
+			return panel
+		end
+	end
+
+	return self.screen
+end
+
 function Application:context(tab, selected)
 	local provider = tab.provider
 	local hierarchy = tab.hierarchy
@@ -494,8 +519,8 @@ function Application:dispatch(key)
 		return false
 	end
 
-	local row = self.screen:selected()
-
+	local current = self:active_screen()
+	local row = current and current:selected()
 	local definition = (tab.definition.actions or {})[key]
 		or (self.options.actions or {})[key]
 
@@ -550,25 +575,145 @@ function Application:create_actions()
 	return actions
 end
 
+function Application:compile_layout(tab)
+	local definition = tab.definition.layout
+
+	local layout = vim.tbl_extend(
+		"force",
+		{},
+		definition
+	)
+
+	layout.children = {}
+
+	layout.actions = self:create_actions()
+
+	for _, source in ipairs(definition.children) do
+		local child = source
+
+		local panel = vim.tbl_extend(
+			"force",
+			{},
+			child
+		)
+
+		panel.components = function()
+			local context = self:context(tab)
+
+			local components = child.components
+
+			if type(components) == "function" then
+				components = components(context)
+			end
+
+			local result = {}
+
+			for index, item in ipairs(components) do
+				local component =
+					self:compile_component(
+						item,
+						tab,
+						index
+					)
+
+				local definitions = vim.tbl_extend(
+					"force",
+					{},
+					self.options.actions or {},
+					tab.definition.actions or {},
+					child.actions or {},
+					item.actions or {}
+				)
+
+				local compiled =
+					action_engine.compile(
+						definitions,
+						self,
+						tab
+					)
+
+				component.actions = vim.tbl_extend(
+					"force",
+					component.actions or {},
+					compiled
+				)
+
+				result[#result + 1] = component
+			end
+
+			return result
+		end
+
+		panel.actions = {}
+
+		for key, definition in pairs(
+			child.actions or {}
+		) do
+			local action = definition
+
+			panel.actions[key] = function(current)
+				local row = current:selected()
+
+				action_engine.execute(
+					action,
+					self,
+					tab,
+					row and row.data
+				)
+
+				return true
+			end
+		end
+
+		if child.on_cursor_change then
+			panel.on_cursor_change = function(
+				row, current, controller
+			)
+				child.on_cursor_change(
+					row and row.data,
+					self:context(
+						tab,
+						row and row.data
+					),
+					controller,
+					current
+				)
+			end
+		end
+
+		layout.children[#layout.children + 1] =
+			panel
+	end
+
+	return layout
+end
+
 function Application:open()
 	local tabs = {}
 
 	for _, definition in ipairs(self.options.tabs) do
 		local tab = self.tabs[definition.id]
 
-		tabs[#tabs + 1] = {
+		local item = {
 			id = definition.id,
 			label = definition.label,
 
 			navigation = definition.navigation
 				or self.options.navigation
 				or "free",
-
-			components = function()
-				return self:components(tab)
-			end,
 		}
+
+		if definition.layout then
+			item.layout = self:compile_layout(tab)
+		else
+			item.components = function()
+				return self:components(tab)
+			end
+		end
+
+		tabs[#tabs + 1] = item
 	end
+
 
 	self.screen = screen_engine.open({
 		title = self.options.title,
@@ -601,7 +746,9 @@ function Application:open()
 	})
 
 	self:activate(self.active_id)
-	self.screen:select_first()
+	if not self.screen.layout then
+		self.screen:select_first()
+	end
 
 	return self
 end

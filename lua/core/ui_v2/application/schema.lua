@@ -204,6 +204,97 @@ local function validate_navigation(value, path)
 	)
 end
 
+
+local function validate_layout(layout, path)
+	expect(
+		type(layout) == "table",
+		path,
+		"Expected layout table"
+	)
+
+	expect(
+		layout.type == "split",
+		path .. ".type",
+		"Expected split layout"
+	)
+
+	expect(
+		layout.direction == nil
+		or layout.direction == "horizontal"
+		or layout.direction == "vertical",
+		path .. ".direction",
+		"Invalid layout direction"
+	)
+
+	expect(
+		layout.ratio == nil
+		or (
+			type(layout.ratio) == "number"
+			and layout.ratio > 0
+			and layout.ratio < 1
+		),
+		path .. ".ratio",
+		"Expected ratio between 0 and 1"
+	)
+
+	expect(
+		type(layout.children) == "table"
+		and #layout.children == 2,
+		path .. ".children",
+		"Split requires two panels"
+	)
+
+	local ids = {}
+
+	for index, child in ipairs(layout.children) do
+		local current =
+			path .. ".children[" .. index .. "]"
+
+		expect(
+			type(child) == "table",
+			current,
+			"Expected panel table"
+		)
+
+		validate_id(child.id, current .. ".id")
+
+		expect(
+			not ids[child.id],
+			current .. ".id",
+			"Duplicate panel id"
+		)
+
+		ids[child.id] = true
+
+		validate_components(
+			child.components,
+			current .. ".components"
+		)
+
+		validate_navigation(
+			child.navigation,
+			current .. ".navigation"
+		)
+
+		validate_actions(
+			child.actions,
+			current .. ".actions"
+		)
+
+		optional(
+			child.on_cursor_change,
+			"function",
+			current .. ".on_cursor_change"
+		)
+	end
+
+	expect(
+		layout.active == nil or ids[layout.active],
+		path .. ".active",
+		"Unknown active panel"
+	)
+end
+
 local function validate_tab(tab, path)
 	expect(
 		type(tab) == "table",
@@ -219,11 +310,23 @@ local function validate_tab(tab, path)
 
 	validate_actions(tab.actions, path .. ".actions")
 
-	validate_components(
-		tab.components,
-		path .. ".components"
-	)
+	if tab.layout then
+		expect(
+			tab.components == nil,
+			path,
+			"Tab cannot contain components and layout"
+		)
 
+		validate_layout(
+			tab.layout,
+			path .. ".layout"
+		)
+	else
+		validate_components(
+			tab.components,
+			path .. ".components"
+		)
+	end
 	validate_navigation(
 		tab.navigation,
 		path .. ".navigation"

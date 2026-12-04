@@ -1,6 +1,7 @@
 local M = {}
 
 local navigation = require("core.ui_v2.navigation")
+local geometry = require("core.ui_v2.layout.geometry")
 
 local function resolve(value, screen)
 	if type(value) == "function" then
@@ -18,8 +19,9 @@ local function find_index(tabs, id)
 	end
 end
 
-
-local function switch_tab(component, tabs, state, screen, index)
+local function switch_tab(
+	component, tabs, state, screen, index
+)
 	local target = tabs[index]
 
 	if not target or not screen:valid() then
@@ -30,7 +32,16 @@ local function switch_tab(component, tabs, state, screen, index)
 		return true
 	end
 
-	state.positions[state.active] = screen:save_view()
+	state.positions[state.active] =
+		screen:save_view()
+
+	if screen.layout then
+		state.layouts[state.active] =
+			screen.layout:save()
+
+		screen:unmount_layout()
+	end
+
 	state.active = target.id
 
 	screen:render()
@@ -39,12 +50,14 @@ local function switch_tab(component, tabs, state, screen, index)
 		component.on_change(target.id, screen)
 	end
 
-	local saved = state.positions[target.id]
+	if not screen.layout then
+		local saved = state.positions[target.id]
 
-	if saved then
-		screen:restore_view(saved)
-	else
-		navigation.first(screen)
+		if saved then
+			screen:restore_view(saved)
+		else
+			navigation.first(screen)
+		end
 	end
 
 	return true
@@ -179,6 +192,69 @@ function M.active(screen, id)
 	return state and state.active or nil
 end
 
+local function render_layout(
+	doc, component, tab, state, screen, actions
+)
+	local definition = tab.layout
+
+	local size = screen.window:size()
+
+	local top = #doc.lines
+
+	local padding = {
+		top = top,
+		bottom = 0,
+		left = 0,
+		right = 0,
+	}
+
+	local area = geometry.inset({
+		row = 0,
+		col = 0,
+
+		width = size.width,
+		height = size.height,
+	}, padding)
+
+	local options = vim.tbl_extend(
+		"force",
+		{},
+		definition,
+		{
+			padding = padding,
+		}
+	)
+
+	local layout_actions = {}
+
+	for key, callback in pairs(actions) do
+		local action = callback
+
+		layout_actions[key] = function()
+			action(nil, screen)
+			return true
+		end
+	end
+
+	options.actions = vim.tbl_extend(
+		"force",
+		definition.actions or {},
+		layout_actions
+	)
+
+	geometry.render_separator(
+		doc,
+		area,
+		options
+	)
+
+	screen.pending_layout = {
+		id = component.id .. ":" .. tab.id,
+		options = options,
+		saved = state.layouts[tab.id],
+	}
+end
+
 function M.render(doc, component, screen)
 	assert(
 		type(component.id) == "string",
@@ -211,7 +287,10 @@ function M.render(doc, component, screen)
 	local state = screen:component_state(component.id, {
 		active = component.active or tabs[1].id,
 		positions = {},
+		layouts = {},
 	})
+
+	state.layouts = state.layouts or {}
 
 	if not ids[state.active] then
 		state.active = tabs[1].id
@@ -264,13 +343,26 @@ function M.render(doc, component, screen)
 		screen.options.navigation = active.navigation
 	end
 
-	local renderer = require("core.ui_v2.renderer")
+	if active.layout then
+		render_layout(
+			doc,
+			component,
+			active,
+			state,
+			screen,
+			actions
+		)
+	else
+		local renderer = require(
+			"core.ui_v2.renderer"
+		)
 
-	renderer.render(
-		doc,
-		active.components or {},
-		screen
-	)
+		renderer.render(
+			doc,
+			active.components or {},
+			screen
+		)
+	end
 
 	for row_index = first, #doc.lines do
 		local row = doc.rows[row_index]

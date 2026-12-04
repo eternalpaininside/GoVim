@@ -150,6 +150,7 @@ function Screen:render()
 		local doc = document.new(size.width)
 
 		self.tab_controllers = {}
+		self.pending_layout = nil
 
 		renderer.render(
 			doc,
@@ -174,8 +175,26 @@ function Screen:render()
 		error(err, 0)
 	end
 
-	if self:valid() and self.events then
-		self.events:cursor_changed()
+	if self:valid() then
+		self:sync_layout()
+
+		if self.layout_id and self.layout then
+			self.window:set_cursor(1, 0)
+
+			vim.api.nvim_win_call(
+				self.window.win,
+				function()
+					vim.fn.winrestview({
+						topline = 1,
+						leftcol = 0,
+					})
+				end
+			)
+		end
+
+		if self.events then
+			self.events:cursor_changed()
+		end
 	end
 end
 
@@ -186,6 +205,41 @@ end
 function Screen:emit(name, ...)
 	if self.events then
 		self.events:emit(name, ...)
+	end
+end
+
+function Screen:sync_layout()
+	local pending = self.pending_layout
+
+	if not pending then
+		if self.layout_id then
+			self:unmount_layout()
+		end
+
+		return
+	end
+
+	if self.layout
+		and self.layout:valid()
+		and self.layout_id == pending.id then
+		self.layout.options.padding =
+			pending.options.padding
+
+		self.layout:resize()
+
+		return
+	end
+
+	self:unmount_layout()
+
+	local layout = self:mount_layout(
+		pending.options
+	)
+
+	self.layout_id = pending.id
+
+	if layout and pending.saved then
+		layout:restore(pending.saved)
 	end
 end
 
@@ -204,7 +258,7 @@ function Screen:mount_layout(options)
 
 	self.layout_resize_subscription =
 		self:on("resize", function()
-			if self.layout then
+			if self.layout and not self.layout_id then
 				self.layout:resize()
 			end
 		end)
@@ -222,6 +276,7 @@ function Screen:unmount_layout()
 	local layout = self.layout
 
 	self.layout = nil
+	self.layout_id = nil
 
 	if layout then
 		layout:close()
