@@ -4,9 +4,9 @@ INSTALL_LOCK=""
 INSTALL_LOCK_ACQUIRED=0
 
 acquire_install_lock() {
-	INSTALL_LOCK="$STATE_DIR/install.lock"
+	INSTALL_LOCK="${STATE_DIR}.lock"
 
-	mkdir -p "$STATE_DIR"
+	mkdir -p "$(dirname "$STATE_DIR")"
 
 	if ! mkdir "$INSTALL_LOCK" 2>/dev/null; then
 		local pid=""

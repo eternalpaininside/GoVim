@@ -178,7 +178,13 @@ remove_uninstall_resource() {
 }
 
 uninstall_resources() {
-    progress_section "Removing GoVim" 3
+    local total=3
+
+    if (( UNINSTALL_PURGE == 1 )); then
+        total=5
+    fi
+
+    progress_section "Removing GoVim" "$total"
 
     remove_uninstall_resource \
         "Configuration" "$CONFIG_DIR"
@@ -188,6 +194,14 @@ uninstall_resources() {
 
     remove_uninstall_resource \
         "Launcher" "$BIN_DIR/govim"
+
+    if (( UNINSTALL_PURGE == 1 )); then
+        remove_uninstall_resource \
+            "Data" "$DATA_DIR"
+
+        remove_uninstall_resource \
+            "State" "$STATE_DIR"
+    fi
 
     progress_summary "Resources removed"
 }

@@ -18,10 +18,6 @@ main() {
 
     parse_uninstall_arguments "$@"
 
-    if (( UNINSTALL_PURGE == 1 )); then
-        die "Full removal is not implemented yet"
-    fi
-
     trap release_install_lock EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
@@ -40,13 +36,24 @@ main() {
 
     uninstall_resources
 
-    write_install_state "uninstalled"
+    if (( UNINSTALL_PURGE == 0 )); then
+        write_install_state "uninstalled"
+    fi
 
     printf '\n'
-    log_success "GoVim uninstalled successfully"
 
-    printf '\n  Preserved data:  %s\n' "$DATA_DIR"
-    printf '  Preserved state: %s\n' "$STATE_DIR"
+    if (( UNINSTALL_PURGE == 1 )); then
+        log_success "GoVim completely removed"
+
+        printf '\n'
+        printf '  All GoVim resources removed\n'
+    else
+        log_success "GoVim uninstalled successfully"
+
+        printf '\n  Preserved data:  %s\n' "$DATA_DIR"
+        printf '  Preserved state: %s\n' "$STATE_DIR"
+    fi
+
     printf '  Total time:      %s\n\n' \
         "$(progress_duration "$((SECONDS - started))")"
 }
