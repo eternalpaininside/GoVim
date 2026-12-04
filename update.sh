@@ -13,7 +13,9 @@ source "$ROOT_DIR/scripts/install-state.sh"
 source "$ROOT_DIR/scripts/progress.sh"
 source "$ROOT_DIR/scripts/update.sh"
 source "$ROOT_DIR/scripts/backup.sh"
+source "$ROOT_DIR/scripts/rollback.sh"
 source "$ROOT_DIR/scripts/bootstrap.sh"
+
 
 main() {
     trap release_install_lock EXIT

@@ -24,6 +24,7 @@ restore_resource() {
     local name="$1"
     local source="$2"
     local destination="$3"
+	local status="${4:-Restored}"
     local started="$SECONDS"
     local staging
     local previous
@@ -71,7 +72,7 @@ restore_resource() {
 
     progress_complete \
         "$name" \
-        "Restored" \
+        "$status" \
         "$(progress_size "$destination")" \
         "$(progress_duration "$((SECONDS - started))")"
 }

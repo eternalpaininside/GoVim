@@ -107,7 +107,8 @@ replace_update_configuration() {
     if ! restore_resource \
         "Configuration" \
         "$staging_dir" \
-        "$CONFIG_DIR"
+        "$CONFIG_DIR" \
+		"Updated"
     then
         rm -rf "$staging_dir"
         return 1
