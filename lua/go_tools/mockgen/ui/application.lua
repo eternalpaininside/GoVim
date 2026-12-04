@@ -86,6 +86,7 @@ function M.open(options)
 
 			state.loading = false
 			state.error = err
+			state.preview = nil
 
 			if entries then
 				state.entries = entries
@@ -101,9 +102,17 @@ function M.open(options)
 				end
 
 				state.selected = selected
+				state.preview = entries[1]
 			end
 
 			application:render()
+
+			local panel = application:panel("interfaces")
+
+			if panel and panel:valid() then
+				panel.events.last_cursor = nil
+				panel.events:cursor_changed()
+			end
 		end)
 
 		return false
@@ -142,22 +151,6 @@ function M.open(options)
 
 	callbacks.clear_selection = function()
 		state.selected = {}
-		return true
-	end
-
-	callbacks.preview = function(entry)
-		if not entry then
-			return false
-		end
-
-		local id = interfaces_tab.id(entry)
-
-		if state.preview == id then
-			state.preview = nil
-		else
-			state.preview = id
-		end
-
 		return true
 	end
 

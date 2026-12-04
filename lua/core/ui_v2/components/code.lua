@@ -68,7 +68,9 @@ function M.render(document, component)
 
 		offsets[index] = #prefix
 
-		local row = document:add(prefix .. line)
+		local row = document:add(prefix .. line, {
+			selectable = component.selectable == true,
+		})
 
 		if component.line_numbers then
 			document:highlight(
