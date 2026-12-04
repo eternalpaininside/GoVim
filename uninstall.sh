@@ -12,7 +12,7 @@ source "$ROOT_DIR/scripts/progress.sh"
 source "$ROOT_DIR/scripts/launcher.sh"
 source "$ROOT_DIR/scripts/uninstall.sh"
 
-
+# TODO: need to check critical cases of uninstalling(ctrl-C, SIGTERM, SIGKILL...)
 main() {
     local started="$SECONDS"
 

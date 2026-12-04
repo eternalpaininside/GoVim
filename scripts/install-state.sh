@@ -52,6 +52,9 @@ prepare_install_state() {
     local status_file="$STATE_DIR/install.status"
     local status=""
 
+	mkdir -p "$STATE_DIR" ||
+		die "Failed to create state directory: $STATE_DIR"
+
     if [[ -f "$status_file" ]]; then
         status="$(cat "$status_file")"
     fi
