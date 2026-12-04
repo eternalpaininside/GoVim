@@ -276,6 +276,10 @@ function M.open(options)
 	local ok, err = xpcall(function()
 		self.window = window.open({
 			geometry = options.geometry,
+
+			relative = options.relative,
+			parent_win = options.parent_win,
+
 			focusable = options.focusable,
 			zindex = options.zindex,
 

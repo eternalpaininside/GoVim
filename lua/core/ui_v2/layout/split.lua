@@ -3,6 +3,7 @@ local M = {}
 local screen = require("core.ui_v2.screen")
 local window = require("core.ui_v2.window")
 local theme = require("core.ui_v2.theme")
+local geometry = require("core.ui_v2.layout.geometry")
 
 local Split = {}
 Split.__index = Split
@@ -14,47 +15,26 @@ function Split:valid()
 end
 
 function Split:geometry(index)
-	local geometry = window.geometry({
+	local frame = window.geometry({
 		width = self.options.width or 0.94,
 		height = self.options.height or 0.90,
 	})
 
-	local available = math.max(
-		2,
-		geometry.width - 1
-	)
+	local panels, err = geometry.split({
+		row = frame.row + 1,
+		col = frame.col + 1,
 
-	local left_width = math.floor(
-		available * (self.options.ratio or 0.25)
-	)
+		width = frame.width,
+		height = frame.height,
+	}, {
+		direction = "horizontal",
+		ratio = self.options.ratio or 0.25,
+		gap = 1,
+	})
 
-	left_width = math.max(
-		1,
-		math.min(
-			available - 1,
-			left_width
-		)
-	)
+	assert(panels, err)
 
-	local right_width = available - left_width
-
-	if index == 1 then
-		return {
-			row = geometry.row + 1,
-			col = geometry.col + 1,
-
-			width = left_width,
-			height = geometry.height,
-		}
-	end
-
-	return {
-		row = geometry.row + 1,
-		col = geometry.col + left_width + 2,
-
-		width = right_width,
-		height = geometry.height,
-	}
+	return panels[index]
 end
 
 function Split:panel(index)
@@ -151,26 +131,32 @@ function Split:render_frame()
 	end
 
 	local size = self.frame:size()
-	local available = math.max(2, size.width - 1)
 
-	local left_width = math.max(
-		1,
-		math.min(
-			available - 1,
-			math.floor(
-				available * (self.options.ratio or 0.25)
-			)
-		)
-	)
+	local panels = geometry.split({
+		row = 0,
+		col = 0,
 
-	local separator = string.rep(
-		" ",
-		left_width
-	) .. "│"
+		width = size.width,
+		height = size.height,
+	}, {
+		direction = "horizontal",
+		ratio = self.options.ratio or 0.25,
+		gap = 1,
+	})
+
 	local lines = {}
 
-	for _ = 1, size.height do
-		lines[#lines + 1] = separator
+	if panels then
+		local separator = string.rep(
+			" ",
+			panels[1].width
+		) .. "│"
+
+		for _ = 1, size.height do
+			lines[#lines + 1] = separator
+		end
+	else
+		lines[1] = ""
 	end
 
 	local buf = self.frame.buf

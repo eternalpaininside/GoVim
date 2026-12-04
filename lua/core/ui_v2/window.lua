@@ -160,12 +160,25 @@ function Window:resize()
 		return
 	end
 
+	if self.options.parent_win
+		and not vim.api.nvim_win_is_valid(
+			self.options.parent_win
+		) then
+		self:close()
+		return
+	end
+
 	local geometry = M.geometry(self.options)
 
 	vim.api.nvim_win_set_config(self.win, {
-		relative = "editor",
+		relative = self.options.relative
+			or "editor",
+
+		win = self.options.parent_win,
+
 		width = geometry.width,
 		height = geometry.height,
+
 		row = geometry.row,
 		col = geometry.col,
 	})
@@ -323,7 +336,9 @@ function M.open(options)
 	vim.bo[buf].filetype = options.filetype or "govim-ui-v2"
 
 	local config = {
-		relative = "editor",
+		relative = options.relative or "editor",
+		win = options.parent_win,
+
 		style = "minimal",
 		border = options.border or "rounded",
 

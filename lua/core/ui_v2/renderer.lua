@@ -7,6 +7,7 @@ local progress = require("core.ui_v2.components.progress")
 local form = require("core.ui_v2.components.form")
 local settings = require("core.ui_v2.components.settings")
 local sidebar = require("core.ui_v2.components.sidebar")
+local code = require("core.ui_v2.components.code")
 
 local M = {}
 
@@ -103,5 +104,6 @@ M.register("form", form.render)
 M.register("settings", settings.render)
 M.register("settings_category", settings.category)
 M.register("sidebar", sidebar.render)
+M.register("code", code.render)
 
 return M

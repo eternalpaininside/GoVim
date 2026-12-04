@@ -94,6 +94,23 @@ function Document:highlight(row, first, last, color)
 	}
 end
 
+function Document:highlight_group(
+	row, first, last, group, priority
+)
+	if not group or last <= first then
+		return
+	end
+
+	self.marks[#self.marks + 1] = {
+		row = row - 1,
+		first = first,
+		last = last,
+
+		hl_group = group,
+		priority = priority or 100,
+	}
+end
+
 function Document:add(text, options)
 	options = options or {}
 
@@ -237,7 +254,11 @@ function Document:render(buf)
 				mark.first,
 				{
 					end_col = mark.last,
-					hl_group = theme.group(mark.color),
+
+					hl_group = mark.hl_group
+						or theme.group(mark.color),
+
+					priority = mark.priority or 100,
 				}
 			)
 		end
