@@ -20,7 +20,7 @@ check_dependencies() {
 
     for dependency in "${SYSTEM_DEPENDENCIES[@]}"; do
         if has_command "$dependency"; then
-            log_success "$dependency"
+            progress_skip "$dependency"
         else
             log_warning "$dependency is missing"
             MISSING_DEPENDENCIES+=("$dependency")
@@ -51,21 +51,18 @@ install_macos_dependencies() {
 
         package="$(brew_package "$dependency")"
 
-        log_info "Installing $package"
-
-        brew install "$package" ||
-            die "Failed to install $package"
-    done
+		progress_run "$package" brew install "$package" ||
+			die "Failed to install $package"
+	
+	done
 }
 
 ensure_system_dependencies() {
     local os="$1"
     local answer
 
-    printf '\n'
-    log_info "Checking system dependencies"
-    printf '\n'
-
+	progress_section "System dependencies"
+    
     check_dependencies
 
     if [[ ${#MISSING_DEPENDENCIES[@]} -eq 0 ]]; then

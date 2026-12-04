@@ -16,9 +16,8 @@ install_configuration() {
     local directory
     local staging_dir
 
-    printf '\n'
-    log_info "Installing GoVim configuration"
-
+	progress_section "GoVim configuration"
+    
     if [[ -e "$CONFIG_DIR" || -L "$CONFIG_DIR" ]]; then
         die "Configuration already exists: $CONFIG_DIR"
     fi
@@ -63,4 +62,34 @@ install_configuration() {
     fi
 
     log_success "Configuration installed: $CONFIG_DIR"
+}
+
+bootstrap_plugins() {
+    local total
+	local plugins
+
+	plugins="$(
+		GOVIM_LOCK_FILE="$CONFIG_DIR/nvim-pack-lock.json" \
+		nvim --headless -u NONE -i NONE \
+			-c 'lua local f = assert(io.open(vim.env.GOVIM_LOCK_FILE, "r")); local data = vim.json.decode(f:read("*a")); f:close(); io.write(table.concat(vim.fn.sort(vim.tbl_keys(data.plugins)), "\n") .. "\n")' \
+			-c 'qa!' 2>&1
+	)" || die "Failed to read plugin list"
+
+	total="$(printf '%s\n' "$plugins" | awk 'NF { n++ } END { print n+0 }')"
+
+	if (( total == 0 )); then
+		die "Plugin list is empty"
+	fi
+
+    progress_section "Neovim plugins"
+
+    progress_run_plugins "$total" "$plugins" \
+        env NVIM_APPNAME="$APP_NAME" \
+			GIT_TRACE2_PERF="$STATE_DIR/git-performance.log" \
+        nvim --headless \
+        --cmd "set shortmess+=I" \
+        --cmd "lua vim.g.govim_bootstrap = true" \
+        -u "$CONFIG_DIR/init.lua" \
+        "+qa!" ||
+        die "Failed to bootstrap Neovim plugins"
 }

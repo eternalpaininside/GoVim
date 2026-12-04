@@ -1,3 +1,14 @@
+if vim.g.govim_bootstrap then
+	local pack_add = vim.pack.add
+
+	vim.pack.add = function(specs, opts)
+		opts = opts or {}
+		opts.confirm = false
+
+		return pack_add(specs, opts)
+	end
+end
+
 -- 1
 vim.pack.add({
 	{ src = "https://github.com/folke/tokyonight.nvim" },
@@ -414,12 +425,16 @@ vim.pack.add({
 	{ src = "https://github.com/nvim-treesitter/nvim-treesitter" },
 })
 
-require("nvim-treesitter").install({
+local parser_installation = require("nvim-treesitter").install({
 	"go",
 	"gomod",
 	"gosum",
 	"lua",
 })
+
+if vim.g.govim_bootstrap then
+	parser_installation:wait(300000)
+end
 
 -- 12
 vim.pack.add({

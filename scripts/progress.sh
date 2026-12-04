@@ -155,3 +155,184 @@ progress_skip() {
     printf '  \033[32m✓\033[0m %-22s \033[90mAlready installed\033[0m\n' \
         "$1"
 }
+
+progress_plugin_size() {
+    local name="$1"
+    local path="$DATA_DIR/site/pack/core/opt/$name"
+
+    if [[ -d "$path" ]]; then
+        du -sh "$path" 2>/dev/null | awk '{print $1}'
+    else
+        printf '%s\n' "-"
+    fi
+}
+
+progress_installed() {
+    local name="$1"
+    local size="${2:-}"
+
+    printf '  \033[32m✓\033[0m %-30s \033[32m%-14s\033[0m %9s\n' \
+        "$name" "Installed" "$size"
+}
+
+progress_pending() {
+    local label="$1"
+    local current="$2"
+    local total="$3"
+    local started="$4"
+    local frame="$5"
+
+    local frames=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
+    local spinner="${frames[$((frame % ${#frames[@]}))]}"
+    local elapsed
+
+    elapsed="$(progress_duration "$((SECONDS - started))")"
+
+    printf '\r\033[2K'
+    printf '  \033[35m%s\033[0m %-30s %3d/%d  %s' \
+        "$spinner" "$label" "$current" "$total" "$elapsed"
+}
+
+progress_summary() {
+    local label="$1"
+    local current="$2"
+    local total="$3"
+    local started="$4"
+
+    local elapsed
+    elapsed="$(progress_duration "$((SECONDS - started))")"
+
+    printf '\n'
+    printf '  \033[32m✓\033[0m %-30s %3d/%d  %s\n' \
+        "$label" "$current" "$total" "$elapsed"
+}
+
+progress_plugins_read() {
+    tr '\r' '\n' < "$INSTALL_LOG" |
+        awk '
+            /vim.pack:.*Installing plugins.* - / {
+                name = $0
+                sub(/^.*Installing plugins \([0-9]+\/[0-9]+\) - /, "", name)
+
+                if (!seen[name]++) {
+                    print name
+                }
+            }
+        '
+}
+
+progress_next_plugin() {
+    local plugins="$1"
+    local completed="$2"
+
+    printf '%s\n' "$plugins" |
+        awk -v completed="$completed" '
+            BEGIN {
+                n = split(completed, names, "\n")
+
+                for (i = 1; i <= n; i++) {
+                    installed[names[i]] = 1
+                }
+            }
+
+            NF && !installed[$0] {
+                print
+                exit
+            }
+        '
+}
+
+progress_run_plugins() {
+    local total="$1"
+	local plugins="$2"
+    shift 2
+
+    local pid
+    local status=0
+    local current=0
+    local displayed=0
+    local frame=0
+    local started="$SECONDS"
+    local name
+	local pending
+
+    "$@" >> "$INSTALL_LOG" 2>&1 &
+    pid=$!
+
+    while true; do
+        current=0
+
+        while IFS= read -r name; do
+            [[ -z "$name" ]] && continue
+
+            current=$((current + 1))
+
+            if (( current > displayed )); then
+                if (( PROGRESS_TTY == 1 )); then
+                    printf '\r\033[2K'
+                fi
+
+				progress_installed "$name" "$(progress_plugins_size "$name")"
+            fi
+        done < <(progress_plugins_read)
+
+        displayed="$current"
+
+        if ! kill -0 "$pid" 2>/dev/null; then
+            break
+        fi
+
+        if (( PROGRESS_TTY == 1 )); then
+            if (( current < total )); then
+				pending="$(progress_next_plugin \
+					"$plugins" \
+					"$(progress_plugins_read)")"
+
+				progress_pending \
+					"${pending:-Pending plugins}" \
+					"$current" \
+					"$total" \
+					"$started" \
+					"$frame"
+			else
+                progress_pending \
+                    "Finalizing Neovim" \
+                    "$current" \
+                    "$total" \
+                    "$started" \
+                    "$frame"
+            fi
+        fi
+
+        frame=$((frame + 1))
+
+        sleep "$PROGRESS_INTERVAL"
+    done
+
+    wait "$pid" || status=$?
+
+    if (( PROGRESS_TTY == 1 )); then
+        printf '\r\033[2K'
+    fi
+
+    if (( status != 0 )); then
+        printf '  \033[31m✗\033[0m Plugin installation failed\n'
+        printf '  Exit code: %d\n' "$status"
+        printf '  Log: %s\n' "$INSTALL_LOG"
+
+        return "$status"
+    fi
+
+    if (( current != total )); then
+        printf '  \033[31m✗\033[0m Unexpected plugin count: %d/%d\n' \
+            "$current" "$total"
+
+        return 1
+    fi
+
+    progress_summary \
+        "Plugins installed" \
+        "$current" \
+        "$total" \
+        "$started"
+}

@@ -38,33 +38,24 @@ ensure_go_tools() {
 
     export PATH="$go_bin:$PATH"
 
-    printf '\n'
-    log_info "Checking Go tools"
-    log_info "Go binaries: $go_bin"
-    printf '\n'
+    progress_section "Go tools"
 
     for entry in "${GO_TOOLS[@]}"; do
         name="${entry%%|*}"
         module="${entry#*|}"
 
         if has_command "$name"; then
-            log_success "$name"
+            progress_skip "$name"
             continue
         fi
 
-        log_info "Installing $name"
-
-        if ! GOBIN="$go_bin" go install "$module@latest"; then
+        progress_run "$name" \
+            env GOBIN="$go_bin" \
+            go install "$module@latest" ||
             die "Failed to install $name"
-        fi
 
         if ! has_command "$name"; then
             die "$name was installed but is not available"
         fi
-
-        log_success "$name installed"
     done
-
-    printf '\n'
-    log_success "All Go tools are installed"
 }

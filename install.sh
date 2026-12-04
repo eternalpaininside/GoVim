@@ -33,27 +33,17 @@ main() {
 
 	progress_init
 
-    printf '\n'
-    printf '========================================\n'
-    printf '            GoVim Installer             \n'
-    printf '========================================\n'
-    printf '\n'
+	progress_section "GoVim Installer"
 
-    log_info "Operating system: $os"
-    log_info "Architecture: $arch"
-
-    log_info "Configuration: $CONFIG_DIR"
-    log_info "Data: $DATA_DIR"
-    log_info "State: $STATE_DIR"
-    log_info "Cache: $CACHE_DIR"
-    log_info "Executables: $BIN_DIR"
-
-    printf '\n'
+	printf '  Platform:       %s / %s\n' "$os" "$arch"
+	printf '  Configuration:  %s\n' "$CONFIG_DIR"
 
     log_success "Environment detected successfully"
+
 	ensure_system_dependencies "$os"
 	ensure_go_tools
 	install_configuration
+	bootstrap_plugins
 }
 
 main "$@"
