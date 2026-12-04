@@ -118,3 +118,67 @@ replace_update_configuration() {
 
     progress_summary "Configuration updated"
 }
+
+update_plugins() {
+    local path="$DATA_DIR/site/pack"
+
+    if [[ -L "$path" ]]; then
+        log_error "Invalid plugins directory: $path"
+        return 1
+    fi
+
+    rm -rf "$path" || return 1
+
+    bootstrap_plugins
+}
+
+update_parsers() {
+    local path="$DATA_DIR/site/parser"
+
+    if [[ -L "$path" ]]; then
+        log_error "Invalid parsers directory: $path"
+        return 1
+    fi
+
+    rm -rf "$path" || return 1
+
+    bootstrap_parsers
+}
+
+UPDATE_ROLLBACK_REQUIRED=0
+
+update_cleanup() {
+    local status=$?
+
+    trap - EXIT
+    trap '' INT TERM
+
+    stop_active_process
+
+    if (( UPDATE_ROLLBACK_REQUIRED == 1 )); then
+        printf '\n'
+        log_warning "Update failed. Restoring previous version"
+
+        if rollback_update "$UPDATE_BACKUP_DIR"; then
+            log_success "Previous version restored"
+        else
+            log_error "Rollback failed"
+            printf '  Backup: %s\n' "$UPDATE_BACKUP_DIR"
+            status=1
+        fi
+
+        if (( status == 0 )); then
+            status=1
+        fi
+    fi
+
+    release_install_lock
+
+    exit "$status"
+}
+
+initialize_update_signals() {
+    trap update_cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+}

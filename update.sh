@@ -15,13 +15,15 @@ source "$ROOT_DIR/scripts/update.sh"
 source "$ROOT_DIR/scripts/backup.sh"
 source "$ROOT_DIR/scripts/rollback.sh"
 source "$ROOT_DIR/scripts/bootstrap.sh"
+source "$ROOT_DIR/scripts/signals.sh"
+source "$ROOT_DIR/scripts/dependencies.sh"
+source "$ROOT_DIR/scripts/versions.sh"
+source "$ROOT_DIR/scripts/go-tools.sh"
+source "$ROOT_DIR/scripts/healthcheck.sh"
 
 
 main() {
-    trap release_install_lock EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-
+    initialize_update_signals
     acquire_install_lock
 
     verify_update_state
@@ -31,7 +33,38 @@ main() {
     confirm_update
 
     log_success "Update confirmed"
-	create_update_backup
+
+    progress_init
+
+    local go_bin
+    go_bin="$(resolve_go_bin)"
+    export PATH="$go_bin:$PATH"
+
+    create_update_backup
+
+    UPDATE_ROLLBACK_REQUIRED=1
+
+    replace_update_configuration ||
+        die "Failed to update configuration"
+
+    update_plugins ||
+        die "Failed to update plugins"
+
+    update_parsers ||
+        die "Failed to update parsers"
+
+    run_healthcheck
+
+    UPDATE_ROLLBACK_REQUIRED=0
+
+    printf '\n'
+    log_success "GoVim updated successfully"
+
+    printf '\n'
+    printf '  Backup:     %s\n' "$UPDATE_BACKUP_DIR"
+    printf '  Total time: %s\n' \
+        "$(progress_duration "$((SECONDS - INSTALL_STARTED))")"
+    printf '\n'
 }
 
 main "$@"
