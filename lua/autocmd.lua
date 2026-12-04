@@ -74,7 +74,7 @@ vim.api.nvim_create_autocmd('TextYankPost', {
 })
 
 vim.api.nvim_create_autocmd("FileType", {
-	pattern = { "go", "rust", "lua" },
+	pattern = { "go", "lua" },
 	callback = function()
 		pcall(vim.treesitter.start)
 	end,
@@ -127,7 +127,7 @@ vim.api.nvim_set_hl(0, "Folded", {
 })
 
 vim.api.nvim_create_autocmd("FileType", {
-	pattern = { "go", "rust", "lua" },
+	pattern = { "go", "lua" },
 	callback = function()
 		vim.opt_local.foldcolumn = "1"
 	end,
@@ -140,10 +140,26 @@ vim.api.nvim_set_hl(0, "GoFormatSpecifier", {
 	bold = true,
 })
 
-local string_query = vim.treesitter.query.parse("go", [[
-    (interpreted_string_literal) @string
-    (raw_string_literal) @string
-]])
+local string_query
+
+local function get_string_query()
+	if string_query then
+		return string_query
+	end
+
+	local ok, query = pcall(vim.treesitter.query.parse, "go", [[
+        (interpreted_string_literal) @string
+        (raw_string_literal) @string
+    ]])
+
+	if not ok then
+		return nil
+	end
+
+	string_query = query
+
+	return string_query
+end
 
 local function highlight_go_formats(buf)
 	vim.api.nvim_buf_clear_namespace(buf, format_ns, 0, -1)
@@ -154,13 +170,19 @@ local function highlight_go_formats(buf)
 		return
 	end
 
+	local query = get_string_query()
+
+	if not query then
+		return
+	end
+
 	local tree = parser:parse()[1]
 
 	if not tree then
 		return
 	end
 
-	for _, node in string_query:iter_captures(tree:root(), buf) do
+	for _, node in query:iter_captures(tree:root(), buf) do
 		local row, col = node:start()
 		local value = vim.treesitter.get_node_text(node, buf)
 

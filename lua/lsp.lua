@@ -48,20 +48,7 @@ vim.lsp.config("gopls", {
     },
 })
 
-vim.lsp.config("rust-analyzer", {
-    settings = {
-        ["rust-analyzer"] = {
-            inlayHints = {
-                typeHints = { enable = true },
-                parameterHints = { enable = true },
-                chainingHints = { enable = true },
-            },
-        },
-    },
-})
-
 vim.lsp.enable({
-    "rust-analyzer",
     "lua_ls",
     "gopls",
 })
