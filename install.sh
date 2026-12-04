@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+INSTALL_STARTED="$SECONDS"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -14,6 +15,9 @@ source "$ROOT_DIR/scripts/bootstrap.sh"
 source "$ROOT_DIR/scripts/progress.sh"
 source "$ROOT_DIR/scripts/launcher.sh"
 source "$ROOT_DIR/scripts/homebrew.sh"
+source "$ROOT_DIR/scripts/healthcheck.sh"
+source "$ROOT_DIR/scripts/environment.sh"
+source "$ROOT_DIR/scripts/summary.sh"
 
 
 APP_NAME="govim"
@@ -58,7 +62,12 @@ main() {
 	bootstrap_mason
 	
 	install_launcher
+	run_healthcheck
+
+	configure_path
+
 	complete_install_state
+	print_installation_summary
 }
 
 main "$@"

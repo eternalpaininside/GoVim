@@ -71,7 +71,7 @@ progress_row() {
             color=32
             symbol="✓"
             ;;
-        "Already installed")
+        "Already installed"|Skipped)
             color=90
             symbol="✓"
             ;;
