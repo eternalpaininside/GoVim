@@ -77,3 +77,43 @@ confirm_update() {
             ;;
     esac
 }
+
+replace_update_configuration() {
+    local staging_dir
+    local file
+    local directory
+
+    verify_update_configuration
+
+    staging_dir="$(mktemp -d "$CONFIG_HOME/.govim-update.XXXXXX")" ||
+        die "Failed to create staging directory"
+
+    progress_section "Configuration update" 1
+
+    for file in "${CONFIG_FILES[@]}"; do
+        if ! cp "$ROOT_DIR/$file" "$staging_dir/"; then
+            rm -rf "$staging_dir"
+            return 1
+        fi
+    done
+
+    for directory in "${CONFIG_DIRECTORIES[@]}"; do
+        if ! cp -R "$ROOT_DIR/$directory" "$staging_dir/"; then
+            rm -rf "$staging_dir"
+            return 1
+        fi
+    done
+
+    if ! restore_resource \
+        "Configuration" \
+        "$staging_dir" \
+        "$CONFIG_DIR"
+    then
+        rm -rf "$staging_dir"
+        return 1
+    fi
+
+    rm -rf "$staging_dir"
+
+    progress_summary "Configuration updated"
+}
