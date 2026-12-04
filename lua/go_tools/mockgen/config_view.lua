@@ -8,49 +8,36 @@ local categories = {
 	{
 		id = "generation",
 		label = "Generation",
-		description =
-		"Mock generation behavior and interface implementation.",
-
+		description = "Mock generation strategies and behavior.",
 		keys = {
-			"mode",
+			"destination_strategy",
+			"file_strategy",
 			"interface_assertions",
 			"overwrite",
 		},
 	},
-
 	{
 		id = "output",
 		label = "Output",
-		description =
-		"Generated file locations, names and packages.",
-
+		description = "Generated file locations and names.",
 		keys = {
 			"directory",
-			"suffix",
 			"prefix",
-			"package",
 		},
 	},
-
 	{
 		id = "editor",
 		label = "Editor",
-		description =
-		"Editor behavior before and after mock generation.",
-
+		description = "Editor behavior during generation.",
 		keys = {
 			"autosave",
-			"auto_open",
 			"auto_format",
 		},
 	},
-
 	{
 		id = "advanced",
 		label = "Advanced",
-		description =
-		"Additional Mock Generator command-line arguments.",
-
+		description = "Additional generator arguments.",
 		keys = {
 			"build_flags",
 			"extra_args",
@@ -59,9 +46,6 @@ local categories = {
 }
 
 local descriptions = {
-	mode =
-	"Default mock generation mode: package or source.",
-
 	interface_assertions =
 	"Generate compile-time interface implementation assertions.",
 
@@ -71,20 +55,11 @@ local descriptions = {
 	directory =
 	"Default destination directory for generated mocks.",
 
-	suffix =
-	"Suffix appended to generated mock filenames.",
-
 	prefix =
 	"Prefix used for generated mock type names.",
 
-	package =
-	"Default package name for generated mock files.",
-
 	autosave =
 	"Save modified buffers before generating mocks.",
-
-	auto_open =
-	"Automatically open generated mock files.",
 
 	auto_format =
 	"Automatically format generated mock source code.",
@@ -94,6 +69,12 @@ local descriptions = {
 
 	extra_args =
 	"Additional command-line arguments passed to mockgen.",
+
+	destination_strategy =
+	"Default strategy for placing generated mocks.",
+
+	file_strategy =
+	"Generate one file per interface or per package.",
 }
 
 function M.open()

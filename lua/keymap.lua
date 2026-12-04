@@ -611,21 +611,15 @@ end, { desc = "Previous project uncovered block" })
 -- Go Mock Generator
 
 map("n", "<leader>gm", function()
-	require("go_tools.mockgen").generate()
+	require("go_tools.mockgen").quick_generate()
 end, {
-	desc = "Generate Go mock",
+	desc = "Quick generate Go mock",
 })
 
 map("n", "<leader>gM", function()
-	require("go_tools.mockgen").select()
+	require("go_tools.mockgen").open()
 end, {
-	desc = "Select interfaces for mock generation",
-})
-
-map("n", "<leader>gR", function()
-	require("go_tools.mockgen").regenerate()
-end, {
-	desc = "Regenerate Go mock",
+	desc = "Open Mock Generator",
 })
 
 map("n", "<leader>gC", function()
@@ -633,7 +627,6 @@ map("n", "<leader>gC", function()
 end, {
 	desc = "Mock Generator settings",
 })
-
 -- Project Statistics
 
 local statistics = "go_tools.statistics"

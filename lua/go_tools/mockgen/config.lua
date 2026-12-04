@@ -8,35 +8,10 @@ local schema = {
 		default = "mocks",
 	},
 	{
-		key = "suffix",
-		label = "Filename suffix",
-		kind = "string",
-		default = "_mock_test.go",
-	},
-	{
 		key = "prefix",
 		label = "Mock name prefix",
 		kind = "string",
 		default = "Mock",
-	},
-	{
-		key = "package",
-		label = "Package name",
-		kind = "string",
-		default = "mocks",
-	},
-	{
-		key = "mode",
-		label = "Generation mode",
-		kind = "enum",
-		values = { "package", "source" },
-		default = "package",
-	},
-	{
-		key = "auto_open",
-		label = "Auto open",
-		kind = "boolean",
-		default = true,
 	},
 	{
 		key = "auto_format",
@@ -74,10 +49,30 @@ local schema = {
 		},
 	},
 	{
+		key = "destination_strategy",
+		label = "Destination strategy",
+		kind = "enum",
+		values = {
+			"auto",
+			"same_package",
+			"external_test",
+			"centralized",
+		},
+		default = "auto",
+	},
+	{
+		key = "file_strategy",
+		label = "File strategy",
+		kind = "enum",
+		values = { "interface", "package" },
+		default = "interface",
+	},
+	{
 		key = "interface_assertions",
 		label = "Interface assertions",
-		kind = "boolean",
-		default = false,
+		kind = "enum",
+		values = { "auto", "always", "never" },
+		default = "auto",
 	},
 }
 

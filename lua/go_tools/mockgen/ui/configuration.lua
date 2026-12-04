@@ -2,26 +2,10 @@ local M = {}
 
 local planner = require("go_tools.mockgen.planner")
 local validator = require("go_tools.mockgen.validator")
-local config = require("go_tools.mockgen.config")
 local interfaces = require("go_tools.mockgen.ui.interfaces")
 
 function M.defaults()
-	local settings = planner.defaults()
-	local defaults = config.get()
-
-	for _, key in ipairs({
-		"directory",
-		"prefix",
-		"overwrite",
-		"autosave",
-		"auto_format",
-		"build_flags",
-		"extra_args",
-	}) do
-		settings[key] = vim.deepcopy(defaults[key])
-	end
-
-	return settings
+	return planner.defaults()
 end
 
 local function create_fields(settings)

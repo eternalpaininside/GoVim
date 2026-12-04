@@ -2,6 +2,7 @@ local M = {}
 
 local generator = require("go_tools.mockgen.generator")
 local origin = require("go_tools.mockgen.origin")
+local config = require("go_tools.mockgen.config")
 
 local function snake_case(value)
 	return value
@@ -11,12 +12,7 @@ local function snake_case(value)
 end
 
 function M.defaults()
-	return {
-		destination_strategy = "auto",
-		file_strategy = "interface",
-		interface_assertions = "auto",
-		directory = "mocks",
-	}
+	return vim.deepcopy(config.get())
 end
 
 local function resolve_strategy(entry, settings)
@@ -33,8 +29,18 @@ end
 
 local function create_task(entries, settings)
 	local first = entries[1]
-	local options = generator.create_options(entries)
 
+	local options = {
+		entries = vim.deepcopy(entries),
+		root = first.root,
+		mock_names = {},
+		build_flags = settings.build_flags,
+		extra_args = vim.deepcopy(settings.extra_args),
+		auto_format = settings.auto_format,
+		overwrite = settings.overwrite,
+		autosave = settings.autosave,
+		mode = "package",
+	}
 	local strategy = resolve_strategy(first, settings)
 
 	local relative = origin.relative_directory(first)
@@ -82,28 +88,10 @@ local function create_task(entries, settings)
 		name .. suffix
 	)
 
-	options.mode = "package"
-	options.auto_open = false
-
-	for _, key in ipairs({
-		"overwrite",
-		"autosave",
-		"auto_format",
-		"build_flags",
-		"extra_args",
-	}) do
-		if settings[key] ~= nil then
-			options[key] = vim.deepcopy(settings[key])
-		end
+	for _, entry in ipairs(entries) do
+		options.mock_names[entry.name] =
+			settings.prefix .. entry.name
 	end
-
-	if settings.prefix then
-		for _, entry in ipairs(entries) do
-			options.mock_names[entry.name] =
-				settings.prefix .. entry.name
-		end
-	end
-
 	options.interface_assertions =
 		settings.interface_assertions == "always"
 		or (

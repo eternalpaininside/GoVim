@@ -21,20 +21,6 @@ local function identifier(value)
 		and value:match("^[%a_][%w_]*$") ~= nil
 end
 
-local function snake_case(value)
-	value = value:gsub(
-		"(%u)(%u%l)",
-		"%1_%2"
-	)
-
-	value = value:gsub(
-		"(%l)(%u)",
-		"%1_%2"
-	)
-
-	return value:lower()
-end
-
 local function metadata_path(destination)
 	return vim.fs.joinpath(
 		config.get_directory(),
@@ -47,60 +33,6 @@ function M.get_metadata(destination)
 	return config.read_json(
 		metadata_path(destination)
 	)
-end
-
-function M.create_options(entries)
-	local defaults = config.get()
-
-	local first = entries[1]
-
-	local name = #entries == 1
-		and snake_case(first.name)
-		or first.package
-
-	local destination = vim.fs.joinpath(
-		defaults.directory,
-		name .. defaults.suffix
-	)
-
-	local package_name = defaults.package
-
-	if first.package == "main" then
-		local directory = vim.fs.relpath(
-			first.root,
-			first.directory
-		)
-
-		destination = vim.fs.joinpath(
-			directory or first.directory,
-			name .. defaults.suffix
-		)
-
-		package_name = "main"
-	end
-
-	local mock_names = {}
-
-	for _, entry in ipairs(entries) do
-		mock_names[entry.name] =
-			defaults.prefix .. entry.name
-	end
-
-	return {
-		entries = vim.deepcopy(entries),
-		root = first.root,
-		destination = destination,
-		package = package_name,
-		mode = "package",
-		mock_names = mock_names,
-		build_flags = defaults.build_flags,
-		extra_args = defaults.extra_args,
-		auto_open = defaults.auto_open,
-		auto_format = defaults.auto_format,
-		overwrite = defaults.overwrite,
-		autosave = defaults.autosave,
-		interface_assertions = defaults.interface_assertions == true,
-	}
 end
 
 function M.resolve_destination(options)
