@@ -21,8 +21,40 @@ install_configuration() {
 		"$((${#CONFIG_FILES[@]} + ${#CONFIG_DIRECTORIES[@]}))"    
 
 	if [[ -e "$CONFIG_DIR" || -L "$CONFIG_DIR" ]]; then
-        die "Configuration already exists: $CONFIG_DIR"
-    fi
+		if (( INSTALL_RESUMING != 1 )); then
+			die "Configuration already exists: $CONFIG_DIR"
+		fi
+
+		if [[ -L "$CONFIG_DIR" || ! -d "$CONFIG_DIR" ]]; then
+			die "Invalid configuration directory: $CONFIG_DIR"
+		fi
+
+		for file in "${CONFIG_FILES[@]}"; do
+			[[ -s "$CONFIG_DIR/$file" ]] ||
+				die "Missing configuration file: $file"
+
+			cmp -s "$ROOT_DIR/$file" "$CONFIG_DIR/$file" ||
+				die "Configuration file differs: $file"
+
+			progress_skip "$file"
+		done
+
+		for directory in "${CONFIG_DIRECTORIES[@]}"; do
+			[[ -d "$CONFIG_DIR/$directory" ]] ||
+				die "Missing configuration directory: $directory"
+
+			diff -qr \
+				"$ROOT_DIR/$directory" \
+				"$CONFIG_DIR/$directory" \
+				>> "$INSTALL_LOG" 2>&1 ||
+				die "Configuration directory differs: $directory"
+
+			progress_skip "$directory/"
+		done
+
+		progress_summary "Configuration recovered"
+		return 0
+	fi
 
     for file in "${CONFIG_FILES[@]}"; do
         if [[ ! -f "$ROOT_DIR/$file" ]]; then
@@ -70,6 +102,19 @@ install_configuration() {
     fi
 
 	progress_summary "Configuration installed"
+}
+
+plugin_is_installed() {
+    local name="$1"
+    local path="$DATA_DIR/site/pack/core/opt/$name"
+
+    [[ -d "$path/.git" ]] || return 1
+
+    git -C "$path" rev-parse --verify HEAD \
+        >/dev/null 2>&1 || return 1
+
+    git -C "$path" cat-file -e 'HEAD^{tree}' \
+        >/dev/null 2>&1 || return 1
 }
 
 bootstrap_plugins() {

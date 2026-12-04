@@ -239,6 +239,19 @@ progress_run_plugins() {
     local completed
     local displayed=""
 
+    while IFS= read -r name; do
+        [[ -z "$name" ]] && continue
+
+        if plugin_is_installed "$name"; then
+            progress_complete \
+                "$name" \
+                "Already installed" \
+                "$(progress_size "$DATA_DIR/site/pack/core/opt/$name")"
+
+            displayed="${displayed}"$'\n'"${name}"
+        fi
+    done <<< "$plugins"
+
     "$@" >> "$INSTALL_LOG" 2>&1 &
     pid=$!
 
@@ -253,6 +266,10 @@ progress_run_plugins() {
             fi
 
             if grep -Fxq -- "$name" <<< "$displayed"; then
+                continue
+            fi
+
+            if ! plugin_is_installed "$name"; then
                 continue
             fi
 
@@ -301,6 +318,30 @@ progress_run_plugins() {
 
         return "$status"
     fi
+
+    while IFS= read -r name; do
+        [[ -z "$name" ]] && continue
+
+        if ! plugin_is_installed "$name"; then
+            progress_row "$name" "Failed"
+
+            printf '  Plugin is missing or incomplete: %s\n' "$name"
+            printf '  Log: %s\n' "$INSTALL_LOG"
+
+            return 1
+        fi
+
+        if grep -Fxq -- "$name" <<< "$displayed"; then
+            continue
+        fi
+
+        progress_installed \
+            "$name" \
+            "$(progress_size "$DATA_DIR/site/pack/core/opt/$name")"
+
+        displayed="${displayed}"$'\n'"${name}"
+
+    done <<< "$plugins"
 
     progress_summary "Plugins installed"
 }
