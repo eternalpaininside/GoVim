@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "$ROOT_DIR/scripts/common.sh"
-source "$ROOT_DIR/scripts/dependecies.sh"
+source "$ROOT_DIR/scripts/dependencies.sh"
 source "$ROOT_DIR/scripts/go-tools.sh"
 source "$ROOT_DIR/scripts/bootstrap.sh"
 source "$ROOT_DIR/scripts/progress.sh"

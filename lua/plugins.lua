@@ -650,7 +650,6 @@ require("conform").setup({
 	formatters_by_ft = {
 		go = { "goimports", "gofumpt" },
 		lua = { "stylua" },
-		python = { "ruff_format" },
 		json = { "prettier" },
 		yaml = { "prettier" },
 		html = { "prettier" },
@@ -719,7 +718,6 @@ vim.pack.add({
 
 require("lint").linters_by_ft = {
 	go = { "golangcilint" },
-	python = { "ruff" },
 }
 
 -- 35
