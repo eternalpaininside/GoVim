@@ -32,7 +32,8 @@ local function get_package_name(tree, source)
 	end
 end
 
-local function collect(tree, source, path)
+local function collect(tree, source, path, context)
+	context = context or {}
 	local result = {}
 
 	local package_name = get_package_name(tree, source)
@@ -41,7 +42,7 @@ local function collect(tree, source, path)
 		return result
 	end
 
-	local root = M.get_root(path)
+	local root = context.root or M.get_root(path)
 
 	if not root then
 		return result
@@ -57,8 +58,14 @@ local function collect(tree, source, path)
 		local entry = {
 			file = path,
 			directory = vim.fs.dirname(path),
+
 			root = root,
+
 			package = package_name,
+			import_path = context.import_path,
+
+			origin = context.origin or "project",
+
 			methods = 0,
 			signatures = {},
 			declaration = nil,
@@ -109,7 +116,7 @@ local function collect(tree, source, path)
 	return result
 end
 
-function M.from_buffer(buf)
+function M.from_buffer(buf, context)
 	buf = buf or vim.api.nvim_get_current_buf()
 
 	if vim.bo[buf].filetype ~= "go" then
@@ -126,17 +133,17 @@ function M.from_buffer(buf)
 		local parser = vim.treesitter.get_parser(buf, "go")
 		local tree = parser:parse()[1]
 
-		return collect(tree, buf, path)
+		return collect(tree, buf, path, context)
 	end)
 
 	return ok and result or {}
 end
 
-function M.from_file(path)
+function M.from_file(path, context)
 	local buf = vim.fn.bufnr(path)
 
 	if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
-		return M.from_buffer(buf)
+		return M.from_buffer(buf, context)
 	end
 
 	local file = io.open(path, "rb")
@@ -157,7 +164,7 @@ function M.from_file(path)
 
 		local tree = parser:parse()[1]
 
-		return collect(tree, source, path)
+		return collect(tree, source, path, context)
 	end)
 
 	return ok and result or {}

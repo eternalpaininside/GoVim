@@ -1,6 +1,7 @@
 local M = {}
 
 local generator = require("go_tools.mockgen.generator")
+local origin = require("go_tools.mockgen.origin")
 
 local function snake_case(value)
 	return value
@@ -20,6 +21,10 @@ end
 
 local function resolve_strategy(entry, settings)
 	if settings.destination_strategy == "auto" then
+		if origin.is_external(entry) then
+			return "centralized"
+		end
+
 		return "same_package"
 	end
 
@@ -32,15 +37,11 @@ local function create_task(entries, settings)
 
 	local strategy = resolve_strategy(first, settings)
 
-	local relative = vim.fs.relpath(
-		first.root,
-		first.directory
-	)
+	local relative = origin.relative_directory(first)
 
 	if not relative then
-		return nil, "Source is outside project root"
+		return nil, "Cannot resolve source package path"
 	end
-
 	local name = #entries == 1
 		and snake_case(first.name)
 		or first.package
@@ -48,7 +49,15 @@ local function create_task(entries, settings)
 	local directory
 	local suffix
 
-	if strategy == "same_package" then
+	if origin.is_external(first) then
+		directory = vim.fs.joinpath(
+			settings.directory,
+			relative
+		)
+
+		suffix = "_mock.go"
+		options.package = "mock_" .. first.package
+	elseif strategy == "same_package" then
 		directory = relative
 		suffix = "_mock_test.go"
 		options.package = first.package
@@ -99,9 +108,11 @@ local function create_task(entries, settings)
 		settings.interface_assertions == "always"
 		or (
 			settings.interface_assertions == "auto"
-			and strategy ~= "centralized"
+			and (
+				origin.is_external(first)
+				or strategy ~= "centralized"
+			)
 		)
-
 	return {
 		id = generator.resolve_destination(options),
 		strategy = strategy,

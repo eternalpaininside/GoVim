@@ -1,6 +1,9 @@
 local preview = require(
 	"go_tools.mockgen.ui.preview"
 )
+local packages = require(
+	"go_tools.mockgen.ui.packages"
+)
 
 local M = {}
 
@@ -11,57 +14,107 @@ end
 function M.selected(state)
 	local result = {}
 
-	for _, entry in ipairs(state.entries) do
-		if state.selected[M.id(entry)] then
-			result[#result + 1] = entry
-		end
+	for _, entry in pairs(state.selected) do
+		result[#result + 1] = entry
 	end
+
+	table.sort(result, function(a, b)
+		return M.id(a) < M.id(b)
+	end)
 
 	return result
 end
 
+local function source_selector(state)
+	local items = {}
+
+	for _, source in ipairs({
+		{ id = "project",    label = "P Project" },
+		{ id = "stdlib",     label = "S Standard Library" },
+		{ id = "dependency", label = "D Dependencies" },
+	}) do
+		items[#items + 1] = {
+			text = "  " .. source.label .. "  ",
+
+			color = state.origin == source.id
+				and "cyan"
+				or "muted",
+		}
+	end
+
+	return {
+		type = "segments",
+		items = items,
+	}
+end
+
+local function get_title(state)
+	if state.origin == "project" then
+		return "PROJECT INTERFACES"
+	end
+
+	if state.view == "interfaces" then
+		return state.package or "PACKAGE INTERFACES"
+	end
+
+	if state.origin == "stdlib" then
+		return "STANDARD LIBRARY"
+	end
+
+	return "DEPENDENCIES"
+end
+
 function M.components(state)
 	local selected = M.selected(state)
-	local packages = {}
+	local packages_set = {}
 
 	for _, entry in ipairs(state.entries) do
-		packages[entry.directory] = true
+		packages_set[entry.directory] = true
 	end
 
 	local components = {
+		source_selector(state),
+
+		{ type = "space" },
+		{ type = "separator" },
+		{ type = "space" },
+
 		{
 			type = "heading",
-			text = "PROJECT INTERFACES",
-		},
-		{
-			type = "segments",
-			items = {
-				{
-					text = "  Interfaces: ",
-					color = "muted",
-				},
-				{
-					text = tostring(#state.entries),
-					color = "cyan",
-				},
-				{
-					text = "  Packages: ",
-					color = "muted",
-				},
-				{
-					text = tostring(vim.tbl_count(packages)),
-					color = "cyan",
-				},
-				{
-					text = "  Selected: ",
-					color = "muted",
-				},
-				{
-					text = tostring(#selected),
-					color = "green",
-				},
+			text = get_title(state),
+		}, {
+		type = "segments",
+		items = {
+			{
+				text = "  Interfaces: ",
+				color = "muted",
+			},
+			{
+				text = tostring(#state.entries),
+				color = "cyan",
+			},
+			{
+				text = "  Packages: ",
+				color = "muted",
+			},
+			{
+				text = tostring(
+					state.view == "packages"
+					and #state.packages
+					or vim.tbl_count(packages_set)
+				),
+				color = "cyan",
+			},
+			{
+				text = "  Selected: ",
+				color = "muted",
+			},
+			{
+				text = tostring(#selected),
+				color = "green",
 			},
 		},
+	},
 
 		{ type = "space" },
 		{ type = "separator" },
@@ -71,9 +124,20 @@ function M.components(state)
 	if state.loading then
 		components[#components + 1] = {
 			type = "text",
-			text = "  Searching Go interfaces...",
+			text = state.view == "packages"
+				and "  Discovering Go packages..."
+				or "  Searching Go interfaces...",
 			color = "yellow",
 		}
+
+		return components
+	end
+
+	if state.view == "packages" then
+		vim.list_extend(
+			components,
+			packages.components(state)
+		)
 
 		return components
 	end
@@ -194,7 +258,7 @@ function M.tab(state, callbacks)
 					actions = {
 						["<CR>"] = {
 							target = "selected",
-							handler = callbacks.toggle,
+							handler = callbacks.enter,
 						},
 						o = {
 							target = "selected",
@@ -221,6 +285,24 @@ function M.tab(state, callbacks)
 		},
 
 		actions = {
+			P = {
+				handler = function()
+					return callbacks.switch_origin("project")
+				end,
+			},
+			S = {
+				handler = function()
+					return callbacks.switch_origin("stdlib")
+				end,
+			},
+			D = {
+				handler = function()
+					return callbacks.switch_origin("dependency")
+				end,
+			},
+			["<BS>"] = {
+				handler = callbacks.back,
+			},
 			A = {
 				handler = callbacks.clear_selection,
 			},
@@ -228,12 +310,18 @@ function M.tab(state, callbacks)
 				handler = callbacks.configure_generation,
 			},
 			r = {
-				handler = callbacks.scan,
+				handler = callbacks.refresh,
 			},
 		},
 
 		footer = function()
-			return "Enter Select | H/L Focus"
+			local enter = state.view == "packages"
+				and "Enter Open"
+				or "Enter Select"
+
+			return enter
+				.. " | P/S/D Source"
+				.. " | BS Back | H/L Focus"
 				.. " | a Package | A Clear"
 				.. " | o Source | g Configure"
 				.. " | f Filter | s Sort | r Refresh"

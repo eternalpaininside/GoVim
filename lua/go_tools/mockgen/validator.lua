@@ -1,6 +1,7 @@
 local M = {}
 
 local generator = require("go_tools.mockgen.generator")
+local origin = require("go_tools.mockgen.origin")
 
 local function add(report, task, severity, code, message, recommendation)
 	local diagnostic = {
@@ -71,6 +72,36 @@ local function validate_strategy(task, report)
 	local first = options.entries[1]
 
 	if not first then
+		return
+	end
+
+
+	if origin.is_external(first) then
+		if task.strategy ~= "centralized" then
+			add(
+				report,
+				task,
+				"error",
+				"EXTERNAL_SOURCE_STRATEGY",
+				"External interfaces require centralized mocks",
+				"Use Auto or Centralized"
+			)
+		end
+
+		for _, entry in ipairs(options.entries) do
+			if entry.name:match("^[a-z_]") then
+				add(
+					report,
+					task,
+					"error",
+					"UNEXPORTED_EXTERNAL_INTERFACE",
+					"External interface is not exported: "
+					.. entry.name,
+					"Select an exported interface"
+				)
+			end
+		end
+
 		return
 	end
 

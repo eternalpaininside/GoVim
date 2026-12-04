@@ -2,6 +2,7 @@ local M = {}
 
 local ui = require("core.ui_v2")
 local interfaces = require("go_tools.mockgen.interfaces")
+local packages = require("go_tools.mockgen.packages")
 local runner = require("go_tools.mockgen.runner")
 local configuration_tab = require("go_tools.mockgen.ui.configuration")
 local execution_tab = require("go_tools.mockgen.ui.execution")
@@ -19,10 +20,17 @@ function M.open(options)
 		root = options.root,
 		source_win = options.source_win,
 
+		origin = "project",
+		view = "interfaces",
+
+		package = nil,
+		packages = {},
+
+		project_entries = {},
 		entries = {},
+
 		selected = {},
 		preview = nil,
-
 		loading = false,
 		error = nil,
 		request = 0,
@@ -36,6 +44,24 @@ function M.open(options)
 	}
 
 	local callbacks = {}
+
+	local function render_browser()
+		if not application:valid() then
+			return
+		end
+
+		application:render()
+
+		local panel = application:panel("interfaces")
+
+		if panel and panel:valid() then
+			panel:select_first()
+
+			panel.events.last_cursor = nil
+			panel.events:cursor_changed()
+		end
+	end
+
 	callbacks.sync_generation = function()
 		local selected = interfaces_tab.selected(state)
 		local ids = {}
@@ -65,16 +91,18 @@ function M.open(options)
 	end
 
 	callbacks.scan = function()
-		if state.loading then
-			return false
-		end
-
 		state.request = state.request + 1
 
 		local request = state.request
 
+		state.origin = "project"
+		state.view = "interfaces"
+		state.package = nil
+
 		state.loading = true
 		state.error = nil
+		state.preview = nil
+		state.entries = {}
 
 		application:render()
 
@@ -86,18 +114,27 @@ function M.open(options)
 
 			state.loading = false
 			state.error = err
-			state.preview = nil
 
 			if entries then
+				state.project_entries = entries
 				state.entries = entries
 
 				local selected = {}
 
+				-- Preserve selected external interfaces.
+				for id, entry in pairs(state.selected) do
+					if entry.origin == "stdlib"
+						or entry.origin == "dependency" then
+						selected[id] = entry
+					end
+				end
+
+				-- Refresh selected project interfaces.
 				for _, entry in ipairs(entries) do
 					local id = interfaces_tab.id(entry)
 
 					if state.selected[id] then
-						selected[id] = true
+						selected[id] = entry
 					end
 				end
 
@@ -105,21 +142,155 @@ function M.open(options)
 				state.preview = entries[1]
 			end
 
-			application:render()
-
-			local panel = application:panel("interfaces")
-
-			if panel and panel:valid() then
-				panel.events.last_cursor = nil
-				panel.events:cursor_changed()
-			end
+			render_browser()
 		end)
 
 		return false
 	end
 
+
+	callbacks.load_packages = function(source)
+		state.request = state.request + 1
+
+		local request = state.request
+
+		state.origin = source
+		state.view = "packages"
+		state.package = nil
+
+		state.entries = {}
+		state.packages = {}
+		state.preview = nil
+
+		state.loading = true
+		state.error = nil
+
+		application:render()
+
+		packages.list(
+			state.root,
+			source,
+			function(result, err)
+				if not application:valid()
+					or request ~= state.request then
+					return
+				end
+
+				state.loading = false
+				state.error = err
+				state.packages = result or {}
+
+				render_browser()
+			end
+		)
+
+		return false
+	end
+
+
+	callbacks.open_package = function(entry)
+		if not entry or not entry.import_path then
+			return false
+		end
+
+		state.request = state.request + 1
+
+		local request = state.request
+		local import_path = entry.import_path
+
+		state.view = "interfaces"
+		state.package = import_path
+
+		state.entries = {}
+		state.preview = nil
+
+		state.loading = true
+		state.error = nil
+
+		application:render()
+
+		packages.load(
+			state.root,
+			import_path,
+			function(entries, err)
+				if not application:valid()
+					or request ~= state.request then
+					return
+				end
+
+				state.loading = false
+				state.error = err
+				state.entries = entries or {}
+
+				if entries then
+					local previous = {}
+
+					for id, item in pairs(state.selected) do
+						if item.import_path == import_path
+							and item.origin == state.origin then
+							previous[id] = true
+							state.selected[id] = nil
+						end
+					end
+
+					for _, item in ipairs(entries) do
+						local id = interfaces_tab.id(item)
+
+						if previous[id] then
+							state.selected[id] = item
+						end
+					end
+				end
+
+				state.preview = state.entries[1]
+
+				render_browser()
+			end
+		)
+
+		return false
+	end
+
+
+	callbacks.switch_origin = function(source)
+		if source == state.origin then
+			return false
+		end
+
+		if source == "project" then
+			return callbacks.scan()
+		end
+
+		return callbacks.load_packages(source)
+	end
+
+	callbacks.back = function()
+		if state.origin == "project"
+			or state.view == "packages" then
+			return false
+		end
+
+		return callbacks.load_packages(state.origin)
+	end
+
+	callbacks.refresh = function()
+		if state.origin == "project" then
+			return callbacks.scan()
+		end
+
+		packages.invalidate(state.root)
+
+		if state.view == "packages" then
+			return callbacks.load_packages(state.origin)
+		end
+
+		return callbacks.open_package({
+			import_path = state.package,
+		})
+	end
+
 	callbacks.toggle = function(entry)
-		if not entry then
+		if not entry or not entry.file then
 			return false
 		end
 
@@ -127,22 +298,32 @@ function M.open(options)
 
 		if state.selected[id] then
 			state.selected[id] = nil
-			return true
+		else
+			state.selected[id] = entry
 		end
 
-		state.selected[id] = true
 		return true
 	end
 
+	callbacks.enter = function(entry)
+		if state.view == "packages" then
+			return callbacks.open_package(entry)
+		end
+
+		return callbacks.toggle(entry)
+	end
+
 	callbacks.select_package = function(entry)
-		if not entry then
+		if not entry or not entry.file then
 			return false
 		end
 
 		for _, item in ipairs(state.entries) do
 			if item.directory == entry.directory
 				and item.package == entry.package then
-				state.selected[interfaces_tab.id(item)] = true
+				state.selected[
+				interfaces_tab.id(item)
+				] = item
 			end
 		end
 
@@ -155,7 +336,7 @@ function M.open(options)
 	end
 
 	callbacks.open_source = function(entry)
-		if not entry then
+		if not entry or not entry.file then
 			return false
 		end
 

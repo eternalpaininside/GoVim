@@ -1,6 +1,7 @@
 local M = {}
 
 local generator = require("go_tools.mockgen.generator")
+local origin = require("go_tools.mockgen.origin")
 
 local function run(args, cwd, callback)
 	local ok, err = pcall(function()
@@ -38,6 +39,10 @@ end
 
 local function recommendation(options)
 	local first = options.entries[1]
+	if origin.is_external(first) then
+		return "Check exported interface signatures, "
+			.. "dependency versions and project imports"
+	end
 
 	local destination = generator.resolve_destination(
 		options
@@ -120,7 +125,8 @@ function M.verify(options, temporary, callback)
 		options.entries[1].directory
 	)
 
-	if source_directory ~= directory then
+	if not origin.is_external(options.entries[1])
+		and source_directory ~= directory then
 		table.insert(directories, source_directory)
 	end
 

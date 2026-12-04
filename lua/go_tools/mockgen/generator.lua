@@ -2,6 +2,7 @@ local M = {}
 
 local config = require("go_tools.mockgen.config")
 local assertions = require("go_tools.mockgen.assertions")
+local origin = require("go_tools.mockgen.origin")
 
 local running = {}
 
@@ -196,6 +197,12 @@ function M.validate(options)
 			return nil, "Select interfaces from one package"
 		end
 
+		if entry.origin ~= first.origin
+			or entry.import_path ~= first.import_path then
+			return nil,
+				"Interfaces belong to different source packages"
+		end
+
 		if options.mode == "source"
 			and entry.file ~= first.file then
 			return nil, "Source mode requires one source file"
@@ -237,6 +244,29 @@ function M.validate(options)
 
 	local destination_directory =
 		vim.fs.dirname(destination)
+
+	if not origin.contains(options.root, destination) then
+		return nil,
+			"Destination must be inside the target project"
+	end
+
+	if origin.is_external(first) then
+		if options.mode ~= "package" then
+			return nil,
+				"External interfaces require package mode"
+		end
+
+		if type(first.import_path) ~= "string"
+			or first.import_path == "" then
+			return nil,
+				"External interface requires import path"
+		end
+
+		if origin.contains(first.directory, destination) then
+			return nil,
+				"Cannot generate mocks inside external source"
+		end
+	end
 
 	if first.package == "main" then
 		if destination_directory ~= normalize(first.directory)
@@ -286,6 +316,16 @@ end
 
 function M.get_import_path(options, callback)
 	local first = options.entries[1]
+	if origin.is_external(first) then
+		if not first.import_path
+			or first.import_path == "" then
+			callback(nil, "Missing external import path")
+			return
+		end
+
+		callback(first.import_path)
+		return
+	end
 
 	local ok, err = pcall(function()
 		vim.system({
@@ -392,7 +432,12 @@ function M.build_command(options, import_path)
 			table.insert(interfaces, entry.name)
 		end
 
-		table.insert(args, ".")
+		table.insert(
+			args,
+			origin.is_external(first)
+			and import_path
+			or "."
+		)
 		table.insert(
 			args,
 			table.concat(interfaces, ",")
@@ -622,7 +667,7 @@ function M.generate(options, callback)
 
 		run_process(
 			args,
-			options.entries[1].directory,
+			origin.working_directory(options.entries[1]),
 			function(process)
 				if process.code ~= 0 then
 					finish(nil, get_error(process))
