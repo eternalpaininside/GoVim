@@ -6,6 +6,7 @@ INSTALL_STARTED="$SECONDS"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "$ROOT_DIR/scripts/common.sh"
+source "$ROOT_DIR/scripts/paths.sh"
 source "$ROOT_DIR/scripts/lock.sh"
 source "$ROOT_DIR/scripts/signals.sh"
 source "$ROOT_DIR/scripts/install-state.sh"
@@ -19,20 +20,6 @@ source "$ROOT_DIR/scripts/homebrew.sh"
 source "$ROOT_DIR/scripts/healthcheck.sh"
 source "$ROOT_DIR/scripts/environment.sh"
 source "$ROOT_DIR/scripts/summary.sh"
-
-
-APP_NAME="govim"
-
-CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
-DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
-CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
-
-CONFIG_DIR="$CONFIG_HOME/$APP_NAME"
-DATA_DIR="$DATA_HOME/$APP_NAME"
-STATE_DIR="$STATE_HOME/$APP_NAME"
-CACHE_DIR="$CACHE_HOME/$APP_NAME"
-BIN_DIR="${GOVIM_BIN_DIR:-$HOME/.local/bin}"
 
 main() {
     local os
