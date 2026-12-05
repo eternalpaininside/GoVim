@@ -22,7 +22,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Validate Bash syntax
         run: |
@@ -41,19 +41,20 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install LuaJIT
         shell: bash
         run: |
-          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y luajit
+
+      - name: Validate Lua syntax
+        run: |
+         set -euo pipefail
 
           while IFS= read -r -d '' file; do
             echo "Checking $file"
             luajit -b "$file" /dev/null
           done < <(find . -name '*.lua' -type f -print0)
 
-      - name: Validate Lua syntax
-        run: |
-          find . -name '*.lua' -type f \
-            -exec luajit -b {} /dev/null \;
