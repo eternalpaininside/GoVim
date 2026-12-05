@@ -29,15 +29,15 @@ local groups = {
 }
 
 local function should_highlight(covered, uncovered)
-    if covered and uncovered then
-        return config.show_partial
-    elseif covered then
-        return config.show_covered
-    elseif uncovered then
-        return config.show_uncovered
-    end
+	if covered and uncovered then
+		return config.show_partial
+	elseif covered then
+		return config.show_covered
+	elseif uncovered then
+		return config.show_uncovered
+	end
 
-    return false
+	return false
 end
 
 local function define_highlights()
@@ -232,37 +232,37 @@ function M.apply(buf)
 	)
 
 	for line, coverage in pairs(lines) do
-    if should_highlight(
-        coverage.covered,
-        coverage.uncovered
-    ) then
-        local status = get_status(coverage)
-        local group = groups[status]
+		if should_highlight(
+				coverage.covered,
+				coverage.uncovered
+			) then
+			local status = get_status(coverage)
+			local group = groups[status]
 
-        local options = {
-            priority = config.priority,
-        }
+			local options = {
+				priority = config.priority,
+			}
 
-        if state.mode == "sign"
-            or state.mode == "both" then
-            options.sign_text = "▎"
-            options.sign_hl_group = group.sign
-        end
+			if state.mode == "sign"
+				or state.mode == "both" then
+				options.sign_text = "▎"
+				options.sign_hl_group = group.sign
+			end
 
-        if state.mode == "background"
-            or state.mode == "both" then
-            options.line_hl_group = group.line
-        end
+			if state.mode == "background"
+				or state.mode == "both" then
+				options.line_hl_group = group.line
+			end
 
-        vim.api.nvim_buf_set_extmark(
-            buf,
-            namespace,
-            line - 1,
-            0,
-            options
-        )
-    end
-end
+			vim.api.nvim_buf_set_extmark(
+				buf,
+				namespace,
+				line - 1,
+				0,
+				options
+			)
+		end
+	end
 end
 
 function M.refresh()
@@ -276,54 +276,54 @@ function M.refresh()
 end
 
 function M.toggle()
-    local enabled = not state.enabled
+	local enabled = not state.enabled
 
-    local ok, err = require(
-        "coverage.config"
-    ).set(
-        "highlight",
-        "enabled",
-        enabled
-    )
+	local ok, err = require(
+		"go_tools.coverage.config"
+	).set(
+		"highlight",
+		"enabled",
+		enabled
+	)
 
-    if not ok then
-        vim.notify(
-            err,
-            vim.log.levels.ERROR
-        )
+	if not ok then
+		vim.notify(
+			err,
+			vim.log.levels.ERROR
+		)
 
-        return
-    end
+		return
+	end
 
-    vim.notify(
-        "Coverage highlighting: "
-            .. (
-                enabled
-                    and "enabled"
-                    or "disabled"
-            ),
+	vim.notify(
+		"Coverage highlighting: "
+		.. (
+			enabled
+			and "enabled"
+			or "disabled"
+		),
 
-        vim.log.levels.INFO,
+		vim.log.levels.INFO,
 
-        { title = "Go Coverage" }
-    )
+		{ title = "Go Coverage" }
+	)
 end
 
 function M.set_mode(mode)
-    local ok, err = require(
-        "coverage.config"
-    ).set(
-        "highlight",
-        "mode",
-        mode
-    )
+	local ok, err = require(
+		"go_tools.coverage.config"
+	).set(
+		"highlight",
+		"mode",
+		mode
+	)
 
-    if not ok then
-        vim.notify(
-            err,
-            vim.log.levels.ERROR
-        )
-    end
+	if not ok then
+		vim.notify(
+			err,
+			vim.log.levels.ERROR
+		)
+	end
 end
 
 function M.select_mode()
@@ -357,23 +357,23 @@ function M.setup()
 	state.initialized = true
 
 	require("go_tools.coverage.config").subscribe(
-    function(section, key)
-        if section ~= nil
-            and section ~= "highlight" then
-            return
-        end
+		function(section, key)
+			if section ~= nil
+				and section ~= "highlight" then
+				return
+			end
 
-        if section == nil or key == "enabled" then
-            state.enabled = config.enabled
-        end
+			if section == nil or key == "enabled" then
+				state.enabled = config.enabled
+			end
 
-        if section == nil or key == "mode" then
-            state.mode = config.mode
-        end
+			if section == nil or key == "mode" then
+				state.mode = config.mode
+			end
 
-        M.refresh()
-    end
-)
+			M.refresh()
+		end
+	)
 
 	define_highlights()
 

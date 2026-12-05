@@ -265,7 +265,7 @@ function M.run(scope, callback)
 
 			if config.history.auto_save then
 				local report = require(
-					"coverage.statistics"
+					"go_tools.coverage.statistics"
 				).build(result)
 
 				local entry, save_error = history.save(
