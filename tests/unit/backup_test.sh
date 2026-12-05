@@ -184,6 +184,17 @@ test_backup_pruning() (
     [[ -d "$backup_root/update.incomplete" ]]
 )
 
+test_prune_first_backup() (
+    prepare_backup_test || return 1
+    create_update_backup >/dev/null || return 1
+
+    prune_update_backups >/dev/null || return 1
+
+    [[ -d "$UPDATE_BACKUP_DIR" ]] &&
+    [[ -f "$UPDATE_BACKUP_DIR/backup.status" ]]
+)
+
+
 run_test "Create update backup" \
     test_create_backup
 
@@ -210,3 +221,6 @@ run_test "Preserve configuration on invalid rollback" \
 
 run_test "Prune old completed backups" \
     test_backup_pruning
+
+run_test "Prune backups after first update" \
+    test_prune_first_backup

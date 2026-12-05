@@ -117,7 +117,7 @@ prune_update_backups() {
         fi
     done
 
-    for backup in "${backups[@]}"; do
+    for backup in ${backups[@]+"${backups[@]}"}; do
         [[ "$backup" != "$newest" ]] ||
             continue
 
