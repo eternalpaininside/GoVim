@@ -259,7 +259,7 @@ require("snacks").setup({
 			{ section = "keys",   gap = 1,          padding = 1 },
 			{
 				text = string.format(
-					"⚡️ Neovim loaded in %.2f ms",
+					"⚡️ GoVim loaded in %.2f ms",
 					vim.fn.reltimefloat(vim.fn.reltime(vim.g.start_time)) * 1000
 				),
 				align = "center",
