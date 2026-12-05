@@ -25,7 +25,7 @@ function M.report(root, initial)
 	return {
 		load = function()
 			return initial
-				or require("coverage").get_statistics(root)
+				or require("go_tools.coverage").get_statistics(root)
 		end,
 		can_enter = function(node)
 			return type(node) == "table"
@@ -44,7 +44,7 @@ end
 function M.history(root)
 	return {
 		load = function()
-			return require("coverage").get_history(root)
+			return require("go_tools.coverage").get_history(root)
 		end,
 
 		identity = "id",

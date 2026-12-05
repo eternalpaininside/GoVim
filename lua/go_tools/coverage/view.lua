@@ -1,10 +1,10 @@
 local ui = require("core.ui_v2")
 local progress = require("core.ui_v2.components.progress")
 
-local coverage = require("coverage")
-local provider = require("coverage.provider")
-local history = require("coverage.history")
-local config = require("coverage.config")
+local coverage = require("go_tools.coverage")
+local provider = require("go_tools.coverage.provider")
+local history = require("go_tools.coverage.history")
+local config = require("go_tools.coverage.config")
 
 local M = {}
 
@@ -483,7 +483,7 @@ local function report_tab(root, report)
 	}
 end
 
-local comparison = require("coverage.comparison")
+local comparison = require("go_tools.coverage.comparison")
 
 local function snapshot_name(entry)
 	if entry.name and entry.name ~= "" then

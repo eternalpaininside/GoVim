@@ -302,6 +302,6 @@ vim.api.nvim_create_autocmd("BufEnter", {
 		root = vim.uv.fs_realpath(root)
 			or root
 
-		require("coverage").auto_restore(root)
+		require("go_tools.coverage").auto_restore(root)
 	end,
 })

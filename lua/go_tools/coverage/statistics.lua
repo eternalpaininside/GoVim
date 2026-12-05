@@ -316,7 +316,7 @@ function M.build(result)
 
 				report.counts.unavailable_files =
 					report.counts.unavailable_files + 1
-			elseif not require("coverage.history").is_fresh(
+			elseif not require("go_tools.coverage.history").is_fresh(
 					result,
 					profile_path
 				) then

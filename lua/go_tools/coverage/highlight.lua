@@ -1,6 +1,6 @@
 local M = {}
 
-local config = require("coverage.config").highlight
+local config = require("go_tools.coverage.config").highlight
 local namespace = vim.api.nvim_create_namespace(
 	"go_coverage"
 )
@@ -205,7 +205,7 @@ function M.apply(buf)
 		return
 	end
 
-	local result = require("coverage").get_result(root)
+	local result = require("go_tools.coverage").get_result(root)
 
 	if not result then
 		return
@@ -217,7 +217,7 @@ function M.apply(buf)
 		return
 	end
 
-	local history = require("coverage.history")
+	local history = require("go_tools.coverage.history")
 
 	if not history.is_fresh(
 			result,
@@ -356,7 +356,7 @@ function M.setup()
 
 	state.initialized = true
 
-	require("coverage.config").subscribe(
+	require("go_tools.coverage.config").subscribe(
     function(section, key)
         if section ~= nil
             and section ~= "highlight" then

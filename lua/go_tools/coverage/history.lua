@@ -345,7 +345,7 @@ function M.load(entry)
         return nil, "Coverage entry not found"
     end
 
-    local parser = require("coverage.parser")
+    local parser = require("go_tools.coverage.parser")
 
     local result, err = parser.parse(
         entry.profile

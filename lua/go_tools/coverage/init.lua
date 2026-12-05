@@ -1,9 +1,9 @@
 local M = {}
 
-local config = require("coverage.config")
-local parser = require("coverage.parser")
-local history = require("coverage.history")
-local highlight = require("coverage.highlight")
+local config = require("go_tools.coverage.config")
+local parser = require("go_tools.coverage.parser")
+local history = require("go_tools.coverage.history")
+local highlight = require("go_tools.coverage.highlight")
 highlight.setup()
 
 local state = {
@@ -338,7 +338,7 @@ function M.summary()
 		return
 	end
 
-	require("coverage.view").open(report)
+	require("go_tools.coverage.view").open(report)
 end
 
 function M.toggle()
@@ -378,7 +378,7 @@ function M.get_statistics(root)
 		return nil
 	end
 
-	return require("coverage.statistics").build(result)
+	return require("go_tools.coverage.statistics").build(result)
 end
 
 function M.get_history(root)
@@ -496,7 +496,7 @@ function M.open_history_entry(entry)
 	local report = M.load_history_report(entry)
 
 	if report then
-		return require("coverage.view").open(report)
+		return require("go_tools.coverage.view").open(report)
 	end
 end
 
@@ -511,7 +511,7 @@ function M.open_history()
 		return
 	end
 
-	return require("coverage.view").open_history(root)
+	return require("go_tools.coverage.view").open_history(root)
 end
 
 function M.activate_history_entry(entry)
@@ -775,7 +775,7 @@ end
 
 function M.compare()
 	M.select_comparison(function(result)
-		require("coverage.view").open_comparison(result)
+		require("go_tools.coverage.view").open_comparison(result)
 	end)
 end
 

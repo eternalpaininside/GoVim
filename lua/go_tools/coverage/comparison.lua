@@ -1,6 +1,6 @@
 local M = {}
 
-local history = require("coverage.history")
+local history = require("go_tools.coverage.history")
 
 local function compare_stats(old, new)
 	local result = {

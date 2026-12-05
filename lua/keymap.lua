@@ -426,39 +426,39 @@ end, { desc = "Previous Git change" })
 
 -- Go Coverage
 map("n", "<leader>vc", function()
-	require("coverage").run_project()
+	require("go_tools.coverage").run_project()
 end, { desc = "Run project coverage" })
 
 map("n", "<leader>vp", function()
-	require("coverage").run_package()
+	require("go_tools.coverage").run_package()
 end, { desc = "Run package coverage" })
 
 map("n", "<leader>vs", function()
-	require("coverage").summary()
+	require("go_tools.coverage").summary()
 end, { desc = "Coverage statistics" })
 
 map("n", "<leader>vv", function()
-	require("coverage").toggle()
+	require("go_tools.coverage").toggle()
 end, { desc = "Toggle coverage highlighting" })
 
 map("n", "<leader>vm", function()
-	require("coverage").select_mode()
+	require("go_tools.coverage").select_mode()
 end, { desc = "Coverage display mode" })
 
 map("n", "<leader>vx", function()
-	require("coverage").clear()
+	require("go_tools.coverage").clear()
 end, { desc = "Clear coverage" })
 
 map("n", "<leader>vS", function()
-	require("coverage").save_snapshot()
+	require("go_tools.coverage").save_snapshot()
 end, { desc = "Save Coverage Snapshot" })
 
 map("n", "<leader>vl", function()
-	require("coverage").restore_latest()
+	require("go_tools.coverage").restore_latest()
 end, { desc = "Restore Latest Coverage" })
 
 map("n", "<leader>vC", function()
-	require("coverage.view").open_settings()
+	require("go_tools.coverage.view").open_settings()
 end, {
 	desc = "Coverage settings",
 })
@@ -466,19 +466,19 @@ end, {
 -- Coverage navigation
 
 map("n", "]u", function()
-	require("coverage.navigation").next()
+	require("go_tools.coverage.navigation").next()
 end, { desc = "Next uncovered block" })
 
 map("n", "[u", function()
-	require("coverage.navigation").previous()
+	require("go_tools.coverage.navigation").previous()
 end, { desc = "Previous uncovered block" })
 
 map("n", "]U", function()
-	require("coverage.navigation").next_project()
+	require("go_tools.coverage.navigation").next_project()
 end, { desc = "Next project uncovered block" })
 
 map("n", "[U", function()
-	require("coverage.navigation").previous_project()
+	require("go_tools.coverage.navigation").previous_project()
 end, { desc = "Previous project uncovered block" })
 
 -- Go Mock Generator

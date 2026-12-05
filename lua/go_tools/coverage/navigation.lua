@@ -42,7 +42,7 @@ local function resolve_path(result, path)
 end
 
 local function is_fresh(file, result)
-    local history = require("coverage.history")
+    local history = require("go_tools.coverage.history")
 
     file = vim.uv.fs_realpath(file)
         or vim.fs.normalize(file)
@@ -203,7 +203,7 @@ function M.navigate(direction, scope)
 		return
 	end
 
-	local result = require("coverage").get_result()
+	local result = require("go_tools.coverage").get_result()
 
 	if not result then
 		notify(
