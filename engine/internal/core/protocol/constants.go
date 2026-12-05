@@ -12,7 +12,7 @@ type MessageType uint8
 
 const (
 	TypeHandshake MessageType = 1 + iota
-	TypeHandshaleAck
+	TypeHandshakeAck
 	TypeRequest
 	TypeResponse
 	TypeError

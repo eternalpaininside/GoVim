@@ -55,7 +55,7 @@ func NewLogger(
 	)
 	logPath := filepath.Join(
 		config.Folder,
-		fmt.Sprint("%s.log", timestamp),
+		fmt.Sprintf("%s.log", timestamp),
 	)
 
 	file, err := os.OpenFile(

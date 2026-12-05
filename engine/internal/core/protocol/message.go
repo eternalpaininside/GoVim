@@ -28,7 +28,7 @@ func NewMessage(
 
 	if err := message.Validate(); err != nil {
 		return nil, fmt.Errorf(
-			"message validate: %d",
+			"message validate: %w",
 			err,
 		)
 	}
@@ -39,7 +39,7 @@ func NewMessage(
 func (m *Message) Validate() error {
 	if err := m.Header.Validate(); err != nil {
 		return fmt.Errorf(
-			"header validate: %d",
+			"header validate: %w",
 			err,
 		)
 	}

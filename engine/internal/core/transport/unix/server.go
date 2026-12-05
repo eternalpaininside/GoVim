@@ -11,7 +11,7 @@ import (
 	core_logger "github.com/eternalpaininside/GoVim/engine/internal/core/logger"
 )
 
-type Server struct {
+type UnixServer struct {
 	config  Config
 	handler Handler
 
@@ -25,7 +25,6 @@ type Server struct {
 	started bool
 	closed  bool
 
-	ctx    context.Context
 	cancel context.CancelFunc
 
 	logger *core_logger.Logger
@@ -38,7 +37,7 @@ func NewServer(
 	config Config,
 	logger *core_logger.Logger,
 	handler Handler,
-) (*Server, error) {
+) (*UnixServer, error) {
 	if err := config.Validate(); err != nil {
 		return nil, fmt.Errorf(
 			"config validate: %w",
@@ -50,21 +49,18 @@ func NewServer(
 		return nil, ErrNilHandler
 	}
 
-	ctx, cancel := context.WithCancel(
-		context.Background(),
-	)
-
-	return &Server{
+	return &UnixServer{
 		config:  config,
 		handler: handler,
 		conns:   make(map[uint64]*Connection),
-		ctx:     ctx,
-		cancel:  cancel,
 		logger: logger,
+		cancel: nil,
 	}, nil
 }
 
-func (s *Server) ListenAndServe() error {
+func (s *UnixServer) Run(
+	ctx context.Context,
+) error {
 	s.mtx.Lock()
 
 	if s.closed {
@@ -75,6 +71,8 @@ func (s *Server) ListenAndServe() error {
 		s.mtx.Unlock()
 		return ErrServerAlreadyStarted
 	}
+
+	ctx, s.cancel = context.WithCancel(ctx)
 
 	listener, err := NewListener(
 		s.config.SocketPath,
@@ -96,14 +94,14 @@ func (s *Server) ListenAndServe() error {
 	defer s.wg.Done()
 	defer s.Close()
 
-	return s.acceptLoop(listener)
+	return s.acceptLoop(ctx)
 }
 
-func (s *Server) acceptLoop(
-	listener *Listener,
+func (s *UnixServer) acceptLoop(
+	ctx context.Context,
 ) error {
 	for {
-		rawConn, err := listener.Accept()
+		rawConn, err := s.listener.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) {
 				return nil
@@ -114,11 +112,15 @@ func (s *Server) acceptLoop(
 			)
 		}
 
-		s.registerConnection(rawConn)
+		s.registerConnection(
+			ctx,
+			rawConn,
+		)
 	}
 }
 
-func (s *Server) registerConnection(
+func (s *UnixServer) registerConnection(
+	ctx context.Context,
 	rawConn net.Conn,
 ) {
 	s.mtx.Lock()
@@ -140,20 +142,19 @@ func (s *Server) registerConnection(
 
 	s.wg.Go(
 		func() {
-			s.serveConnection(conn)
+			s.serveConnection(
+				ctx,
+				conn,
+			)
 		},
 	)
 }
 
-func (s *Server) serveConnection(
+func (s *UnixServer) serveConnection(
+	ctx context.Context,
 	conn *Connection,
 ) {
 	defer s.removeConnection(conn)
-
-	ctx, cancel := context.WithCancel(
-		s.ctx,
-	)
-	defer cancel()
 
 	for {
 		message, err := conn.Read()
@@ -171,7 +172,7 @@ func (s *Server) serveConnection(
 	}
 }
 
-func (s *Server) removeConnection(
+func (s *UnixServer) removeConnection(
 	conn *Connection,
 ) {
 	conn.Close()
@@ -182,7 +183,7 @@ func (s *Server) removeConnection(
 	delete(s.conns, conn.ID())
 }
 
-func (s *Server) Close() error {
+func (s *UnixServer) Close() error {
 	s.mtx.Lock()
 
 	if s.closed {
@@ -206,18 +207,18 @@ func (s *Server) Close() error {
 	return err
 }
 
-func (s *Server) Wait() {
+func (s *UnixServer) Wait() {
 	s.wg.Wait()
 }
 
-func (s *Server) ConnectionsCount() int {
+func (s *UnixServer) ConnectionsCount() int {
 	s.mtx.RLock()
 	defer s.mtx.RUnlock()
 
 	return len(s.conns)
 }
 
-func (s *Server) IsRunning() bool {
+func (s *UnixServer) IsRunning() bool {
 	s.mtx.RLock()
 	defer s.mtx.RUnlock()
 
@@ -225,6 +226,6 @@ func (s *Server) IsRunning() bool {
 		!s.closed
 }
 
-func (s *Server) SocketPath() string {
+func (s *UnixServer) SocketPath() string {
 	return s.config.SocketPath
 }
