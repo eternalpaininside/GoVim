@@ -24,7 +24,11 @@ map("n", "<leader>fo", vim.lsp.buf.format,
 	{ desc = "LSP format" })
 
 map("n", "<leader>h", function()
-	Snacks.dashboard()
+	vim.cmd("tabnew")
+
+	Snacks.dashboard({
+		win = vim.api.nvim_get_current_win(),
+	})
 end, { desc = "Main menu" })
 
 map("n", "<leader>t", function()

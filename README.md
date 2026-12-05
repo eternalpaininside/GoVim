@@ -118,6 +118,31 @@ Future development will focus on:
 - Semantic code generation and refactoring
 - Experimental language server integration
 
+## Documentation
+
+### Getting Started
+
+- [Installation](docs/Installation.md)
+- [Configuration](docs/Configuration.md)
+- [Keymaps](docs/Keymaps.md)
+- [Troubleshooting](docs/Troubleshooting.md)
+
+### Development Tools
+
+- [Coverage](docs/Features/Coverage.md)
+- [Benchmark](docs/Features/Benchmark.md)
+- [Profiling](docs/Features/Profiling.md)
+- [Duplicate Detection](docs/Features/Duplicates.md)
+- [Project Statistics](docs/Features/Statistics.md)
+- [Mock Generator](docs/Features/Mockgen.md)
+
+### Project Development
+
+- [Architecture](docs/Architecture.md)
+- [Roadmap](docs/Roadmap.md)
+- [Changelog](CHANGELOG.md)
+- [Technical Debt](TODO.md)
+
 ## License
 
 See [LICENSE](LICENSE) for details.
