@@ -55,8 +55,14 @@ main() {
 
     run_healthcheck
 
-    UPDATE_ROLLBACK_REQUIRED=0
+	UPDATE_ROLLBACK_REQUIRED=0
 
+	printf '\n'
+	progress_section "Backup maintenance"
+
+	if ! prune_update_backups; then
+		log_warning "Backup cleanup completed with errors"
+	fi
     printf '\n'
     log_success "GoVim updated successfully"
 

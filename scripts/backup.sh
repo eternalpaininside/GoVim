@@ -65,3 +65,74 @@ create_update_backup() {
 
     printf '\n  Backup: %s\n\n' "$UPDATE_BACKUP_DIR"
 }
+
+prune_update_backups() {
+    local backup_root="$STATE_DIR/backups"
+    local backup
+    local status
+    local newest=""
+    local second_newest=""
+    local removed=0
+    local failed=0
+
+    [[ -d "$backup_root" && ! -L "$backup_root" ]] ||
+        return 1
+
+    [[ -n "$UPDATE_BACKUP_DIR" ]] ||
+        return 1
+
+    local -a backups=()
+
+    for backup in "$backup_root"/update.*; do
+        [[ -d "$backup" && ! -L "$backup" ]] ||
+            continue
+
+        [[ -f "$backup/backup.status" ]] ||
+            continue
+
+        [[ ! -L "$backup/backup.status" ]] ||
+            continue
+
+        status="$(cat "$backup/backup.status")" ||
+            continue
+
+        [[ "$status" == "completed" ]] ||
+            continue
+
+        [[ "$backup" != "$UPDATE_BACKUP_DIR" ]] ||
+            continue
+
+        backups+=("$backup")
+
+        if [[ -z "$newest" ]] ||
+            [[ "$backup/backup.status" -nt "$newest/backup.status" ]]
+        then
+            second_newest="$newest"
+            newest="$backup"
+
+        elif [[ -z "$second_newest" ]] ||
+            [[ "$backup/backup.status" -nt "$second_newest/backup.status" ]]
+        then
+            second_newest="$backup"
+        fi
+    done
+
+    for backup in "${backups[@]}"; do
+        [[ "$backup" != "$newest" ]] ||
+            continue
+
+        [[ "$backup" != "$second_newest" ]] ||
+            continue
+
+        if rm -rf "$backup"; then
+            removed=$((removed + 1))
+        else
+            log_warning "Failed to remove backup: $backup"
+            failed=1
+        fi
+    done
+
+    printf '  Old backups removed: %s\n' "$removed"
+
+    return "$failed"
+}

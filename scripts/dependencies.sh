@@ -22,6 +22,26 @@ brew_package() {
     esac
 }
 
+report_missing_linux_dependencies() {
+    local dependency
+
+    printf '\n'
+    log_warning "Install the following dependencies manually:"
+
+    for dependency in "${SYSTEM_DEPENDENCIES[@]}"; do
+        if ! has_command "$dependency"; then
+            printf '  - %s\n' "$dependency"
+        fi
+    done
+
+    printf '\n'
+    printf '  Neovim >= %s\n' "$MIN_NVIM_VERSION"
+    printf '  Go     >= %s\n' "$MIN_GO_VERSION"
+    printf '\n'
+
+    die "Install missing dependencies and run the installer again"
+}
+
 ensure_system_dependencies() {
     local os="$1"
     local dependency
@@ -42,6 +62,10 @@ ensure_system_dependencies() {
     if (( missing > 0 )); then
         log_warning "Missing dependencies: $missing"
 
+		if  [[ "$os" == "linux" ]]; then
+			report_missing_linux_dependencies
+		fi
+
         read -r -p "Install missing dependencies? [y/N]: " answer
 
         case "$answer" in
@@ -53,9 +77,6 @@ ensure_system_dependencies() {
             macos)
 				ensure_homebrew
 				;;
-            linux)
-                die "Automatic installation on Linux is not implemented yet"
-                ;;
             *)
                 die "Unsupported operating system"
                 ;;
