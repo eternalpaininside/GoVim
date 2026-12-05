@@ -7,8 +7,6 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
-
-	"golang.org/x/tools/go/analysis/passes/defers"
 )
 
 type Server struct {
@@ -90,6 +88,8 @@ func (s *Server) ListenAndServe() error {
 	s.mtx.Unlock()
 
 	defer s.wg.Done()
+	defer s.Close()
+
 	return s.acceptLoop(listener)
 }
 
@@ -134,8 +134,8 @@ func (s *Server) registerConnection(
 
 	s.wg.Go(
 		func() {
-			s.serveConnection(conn),
-		}
+			s.serveConnection(conn)
+		},
 	)
 }
 
@@ -216,9 +216,9 @@ func (s *Server) IsRunning() bool {
 	defer s.mtx.RUnlock()
 
 	return s.started &&
-	!s.closed
+		!s.closed
 }
 
-func (s *Server) SocketPath() string{
+func (s *Server) SocketPath() string {
 	return s.config.SocketPath
 }

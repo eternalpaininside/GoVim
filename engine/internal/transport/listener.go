@@ -28,10 +28,13 @@ func NewListener(
 		return nil, ErrInvalidSocketPath
 	}
 
-	if _, err := os.Lstat(path); err != nil {
+	if _, err := os.Lstat(path); err == nil {
 		return nil, ErrSocketAlreadyExists
 	}else if !os.IsNotExist(err) {
-		return nil, err
+		return nil, fmt.Errorf(
+			"socket lstat: %w",
+			err,
+		)
 	}
 
 	addr := &net.UnixAddr{
