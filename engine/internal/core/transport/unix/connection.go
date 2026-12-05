@@ -1,4 +1,4 @@
-package transport
+package core_transport_unix
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eternalpaininside/GoVim/engine/internal/protocol"
+	protocol "github.com/eternalpaininside/GoVim/engine/internal/core/protocol"
 )
 
 type Connection struct {
@@ -109,7 +109,7 @@ func (c *Connection) Write(
 			)
 		}
 	}
-	
+
 	if err := protocol.WriteMessage(
 		c.conn,
 		message,

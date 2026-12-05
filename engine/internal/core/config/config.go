@@ -3,12 +3,12 @@ package core_config
 import (
 	"fmt"
 
-	"github.com/eternalpaininside/GoVim/engine/internal/transport"
+	core_transport_unix "github.com/eternalpaininside/GoVim/engine/internal/core/transport/unix"
 	"github.com/kelseyhightower/envconfig"
 )
 
 type Config struct {
-	Transport transport.Config
+	Transport core_transport_unix.Config
 }
 
 func NewConfig() (*Config, error) {

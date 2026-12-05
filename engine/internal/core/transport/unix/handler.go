@@ -1,9 +1,9 @@
-package transport
+package core_transport_unix
 
 import (
 	"context"
 
-	"github.com/eternalpaininside/GoVim/engine/internal/protocol"
+	protocol "github.com/eternalpaininside/GoVim/engine/internal/core/protocol"
 )
 
 type Handler interface {

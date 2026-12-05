@@ -1,4 +1,4 @@
-package transport
+package core_transport_unix
 
 import (
 	"strings"
@@ -10,8 +10,9 @@ type Config struct {
 
 	MaxConnections int `envconfig:"MAX_CONNECTIONS" default:"32"`
 
-	ReadTimeout  time.Duration `envconfig:"READ_TIMEOUT" default:"0s"`
-	WriteTimeout time.Duration `envconfig:"WRITE_TIMEOUT" default:"10s"`
+	ReadTimeout     time.Duration `envconfig:"READ_TIMEOUT" default:"0s"`
+	WriteTimeout    time.Duration `envconfig:"WRITE_TIMEOUT" default:"10s"`
+	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" required:"true"`
 }
 
 func (c Config) Validate() error {
@@ -24,7 +25,8 @@ func (c Config) Validate() error {
 	}
 
 	if c.ReadTimeout < 0 ||
-		c.WriteTimeout < 0 {
+		c.WriteTimeout < 0 ||
+		c.ShutdownTimeout < 0 {
 		return ErrInvalidTimeout
 	}
 	return nil

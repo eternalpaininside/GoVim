@@ -1,4 +1,4 @@
-package transport
+package core_transport_unix
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
+
+	core_logger "github.com/eternalpaininside/GoVim/engine/internal/core/logger"
 )
 
 type Server struct {
@@ -26,12 +28,15 @@ type Server struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
+	logger *core_logger.Logger
+
 	wg sync.WaitGroup
 }
 
 // NewServer creates a new Server.
 func NewServer(
 	config Config,
+	logger *core_logger.Logger,
 	handler Handler,
 ) (*Server, error) {
 	if err := config.Validate(); err != nil {
@@ -55,6 +60,7 @@ func NewServer(
 		conns:   make(map[uint64]*Connection),
 		ctx:     ctx,
 		cancel:  cancel,
+		logger: logger,
 	}, nil
 }
 
