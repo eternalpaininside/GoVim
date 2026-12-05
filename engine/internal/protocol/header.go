@@ -31,7 +31,7 @@ func (h Header) Validate() error {
 	}
 
 	if h.Version != Version {
-		return ErrUnsupporteVersion
+		return ErrUnsupportedVersion
 	}
 
 	if !h.Type.Valid() {

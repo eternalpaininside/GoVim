@@ -11,7 +11,7 @@ const (
 type MessageType uint8
 
 const (
-	TypeHandshake MessageType = iota
+	TypeHandshake MessageType = 1 + iota
 	TypeHandshaleAck
 	TypeRequest
 	TypeResponse

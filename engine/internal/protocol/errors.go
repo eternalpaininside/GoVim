@@ -6,7 +6,7 @@ var (
 	ErrInvalidMagic = errors.New(
 		"protocol: invalid magic",
 	)
-	ErrUnsupporteVersion = errors.New(
+	ErrUnsupportedVersion = errors.New(
 		"protocol: unsupported version",
 	)
 	ErrInvalidMessageType = errors.New(
@@ -24,7 +24,7 @@ var (
 	ErrPayloadSizeMismatch = errors.New(
 		"protocol: payload size mismatch",
 	)
-	
+
 	ErrBufferTooSmall = errors.New(
 		"protocol: buffer too small",
 	)

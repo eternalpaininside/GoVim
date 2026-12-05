@@ -176,6 +176,10 @@ func ReadMessage(
 			r,
 			payload,
 		); err != nil {
+			if err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+
 			return nil, fmt.Errorf(
 				"read full: %w",
 				err,
