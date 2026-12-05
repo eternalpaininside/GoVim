@@ -44,9 +44,14 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install LuaJIT
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y luajit
+          set -euo pipefail
+
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            luajit -b "$file" /dev/null
+          done < <(find . -name '*.lua' -type f -print0)
 
       - name: Validate Lua syntax
         run: |
