@@ -24,4 +24,14 @@ var (
 	ErrPayloadSizeMismatch = errors.New(
 		"protocol: payload size mismatch",
 	)
+	
+	ErrBufferTooSmall = errors.New(
+		"protocol: buffer too small",
+	)
+	ErrInvalidMessageSize = errors.New(
+		"protocol: invalid message size",
+	)
+	ErrNilMessage = errors.New(
+		"protocol: nil message",
+	)
 )
