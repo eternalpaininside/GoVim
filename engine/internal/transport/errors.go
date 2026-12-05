@@ -6,6 +6,9 @@ var (
 	ErrEmptySocketPath = errors.New(
 		"transport: empty socket path",
 	)
+	ErrInvalidSocketPath = errors.New(
+		"transport: invalid socket path",
+	)
 	ErrInvalidConnectionsCount = errors.New(
 		"transport: invalid connections count",
 	)
@@ -14,5 +17,8 @@ var (
 	)
 	ErrConnectionClosed = errors.New(
 		"transport: connection closed",
+	)
+	ErrSocketAlreadyExists = errors.New(
+		"transport: socket already exists",
 	)
 )
