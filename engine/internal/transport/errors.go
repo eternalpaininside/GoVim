@@ -21,4 +21,13 @@ var (
 	ErrSocketAlreadyExists = errors.New(
 		"transport: socket already exists",
 	)
+	ErrNilHandler = errors.New(
+		"transport: nil handler",
+	)
+	ErrServerClosed = errors.New(
+		"transport: server closed",
+	)
+	ErrServerAlreadyStarted = errors.New(
+		"transport: server already started",
+	)
 )
