@@ -135,7 +135,7 @@ func DecodeMessage(
 
 	return &Message{
 		Header:  header,
-		Payload: src[HeaderSize:size],
+		Payload: src[HeaderSize:size:size],
 	}, nil
 }
 
