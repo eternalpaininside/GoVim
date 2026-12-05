@@ -488,7 +488,14 @@ vim.pack.add({
 })
 
 require("ufo").setup({
-	provider_selector = function()
+	provider_selector = function(bufnr, filetype, buftype)
+		if buftype ~= ""
+			or filetype:match("^snacks")
+			or filetype == "Outline"
+		then
+			return ""
+		end
+
 		return { "treesitter", "indent" }
 	end,
 
