@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
 
 	core_logger "github.com/eternalpaininside/GoVim/engine/internal/core/logger"
+	"go.uber.org/zap"
 )
 
 type UnixServer struct {
@@ -29,7 +31,11 @@ type UnixServer struct {
 
 	logger *core_logger.Logger
 
-	wg sync.WaitGroup
+	wg   sync.WaitGroup
+	once sync.Once
+	done chan struct{}
+
+	closeError error
 }
 
 // NewServer creates a new Server.
@@ -38,6 +44,10 @@ func NewServer(
 	logger *core_logger.Logger,
 	handler Handler,
 ) (*UnixServer, error) {
+	if logger == nil {
+		return nil, errors.New("nil logger")
+	}
+
 	if err := config.Validate(); err != nil {
 		return nil, fmt.Errorf(
 			"config validate: %w",
@@ -53,8 +63,9 @@ func NewServer(
 		config:  config,
 		handler: handler,
 		conns:   make(map[uint64]*Connection),
-		logger: logger,
-		cancel: nil,
+		logger:  logger,
+		cancel:  nil,
+		done:    make(chan struct{}),
 	}, nil
 }
 
@@ -78,6 +89,7 @@ func (s *UnixServer) Run(
 		s.config.SocketPath,
 	)
 	if err != nil {
+		s.cancel()
 		s.mtx.Unlock()
 		return fmt.Errorf(
 			"new listener: %w",
@@ -88,13 +100,87 @@ func (s *UnixServer) Run(
 	s.listener = listener
 	s.started = true
 
-	s.wg.Add(1)
+	chErr := make(chan error, 1)
+	s.wg.Go(func() {
+		defer close(chErr)
+
+		s.logger.Info(
+			"start unix server",
+			zap.String("socket path", s.config.SocketPath),
+		)
+
+		if errLoop := s.acceptLoop(
+			ctx,
+		); errLoop != nil {
+			chErr <- errLoop
+		}
+	})
+
 	s.mtx.Unlock()
 
-	defer s.wg.Done()
-	defer s.Close()
+	select {
+	case <-ctx.Done():
+	case runErr := <-chErr:
+		if runErr != nil {
+			err = fmt.Errorf(
+				"server accept loop: %w",
+				runErr,
+			)
+		}
+	}
 
-	return s.acceptLoop(ctx)
+	s.logger.Info("shutdown unix server")
+
+	shutdownContext, cancel := context.WithTimeout(
+		context.Background(),
+		s.config.ShutdownTimeout,
+	)
+	defer cancel()
+
+	if errShutdown := s.Shutdown(
+		shutdownContext,
+	); errShutdown != nil {
+		err = errors.Join(err, fmt.Errorf(
+			"shutdown unix server: %w",
+			errShutdown,
+		))
+	} else {
+		s.logger.Info("unix server stopped")
+	}
+
+	select {
+	case runErr := <-chErr:
+		if runErr != nil {
+			err = errors.Join(err, fmt.Errorf(
+				"server accept loop: %w",
+				runErr,
+			))
+		}
+	default:
+	}
+
+	return err
+}
+
+func (s *UnixServer) Shutdown(
+	ctx context.Context,
+) error {
+	err := s.Close()
+
+	s.once.Do(func() {
+		go func() {
+			s.wg.Wait()
+			close(s.done)
+		}()
+	})
+
+	select {
+	case <-ctx.Done():
+		return errors.Join(err, ctx.Err())
+
+	case <-s.done:
+		return err
+	}
 }
 
 func (s *UnixServer) acceptLoop(
@@ -126,9 +212,38 @@ func (s *UnixServer) registerConnection(
 	s.mtx.Lock()
 	defer s.mtx.Unlock()
 
-	if s.closed ||
-		len(s.conns) >= s.config.MaxConnections {
-		rawConn.Close()
+	if s.closed {
+		s.logger.Debug(
+			"server already closed",
+		)
+		if err := rawConn.Close(); err != nil {
+			s.logger.Error(
+				"raw connection close",
+				zap.Error(err),
+			)
+		}
+		return
+	}
+
+	if len(s.conns) >= s.config.MaxConnections {
+		s.logger.Debug(
+			"max connections count",
+			zap.Int(
+				"active_connections",
+				len(s.conns),
+			),
+			zap.Int(
+				"max_connections",
+				s.config.MaxConnections,
+			),
+		)
+
+		if err := rawConn.Close(); err != nil {
+			s.logger.Error(
+				"raw connection close",
+				zap.Error(err),
+			)
+		}
 		return
 	}
 
@@ -139,15 +254,17 @@ func (s *UnixServer) registerConnection(
 		s.config,
 	)
 	s.conns[id] = conn
-
-	s.wg.Go(
-		func() {
-			s.serveConnection(
-				ctx,
-				conn,
-			)
-		},
+	s.logger.Info(
+		"add new connection",
+		zap.Uint64("connection_id", conn.ID()),
 	)
+
+	s.wg.Go(func() {
+		s.serveConnection(
+			ctx,
+			conn,
+		)
+	})
 }
 
 func (s *UnixServer) serveConnection(
@@ -155,10 +272,37 @@ func (s *UnixServer) serveConnection(
 	conn *Connection,
 ) {
 	defer s.removeConnection(conn)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	logger := s.logger.With(
+		zap.Uint64("connection_id", conn.ID()),
+	)
 
 	for {
+		if err := ctx.Err(); err != nil {
+			break
+		}
+
 		message, err := conn.Read()
 		if err != nil {
+			switch {
+			case errors.Is(err, io.EOF):
+				return
+			case errors.Is(err, net.ErrClosed):
+				return
+			case errors.Is(err, context.Canceled):
+				return
+			default:
+				logger.Error(
+					"connection read error",
+					zap.Error(err),
+				)
+				return
+			}
+		}
+
+		if ctx.Err() != nil {
 			return
 		}
 
@@ -167,9 +311,15 @@ func (s *UnixServer) serveConnection(
 			conn,
 			message,
 		); err != nil {
+			logger.Error(
+				"handler error",
+				zap.Error(err),
+			)
 			return
 		}
 	}
+
+	logger.Info("serve connection complete")
 }
 
 func (s *UnixServer) removeConnection(
@@ -181,28 +331,50 @@ func (s *UnixServer) removeConnection(
 	defer s.mtx.Unlock()
 
 	delete(s.conns, conn.ID())
+	s.logger.Debug(
+		"remove connection",
+		zap.Uint64("connection_id", conn.ID()),
+	)
 }
 
 func (s *UnixServer) Close() error {
 	s.mtx.Lock()
 
 	if s.closed {
+		err := s.closeError
 		s.mtx.Unlock()
-		return nil
+		return err
 	}
 
 	s.closed = true
-	s.cancel()
+	if s.cancel != nil {
+		s.cancel()
+	}
 
 	var err error
 	if s.listener != nil {
-		err = s.listener.Close()
+		if errClose := s.listener.Close(); errClose != nil {
+			s.logger.Error(
+				"server listener close",
+				zap.Error(errClose),
+				zap.String("listener_path", s.listener.Path()),
+			)
+			err = errClose
+		}
 	}
 
 	for _, conn := range s.conns {
-		conn.Close()
+		if errConn := conn.Close(); errConn != nil {
+			s.logger.Error(
+				"connection close",
+				zap.Error(errConn),
+				zap.Uint64("connection_id", conn.ID()),
+			)
+			err = errors.Join(err, errConn)
+		}
 	}
 
+	s.closeError = err
 	s.mtx.Unlock()
 	return err
 }
