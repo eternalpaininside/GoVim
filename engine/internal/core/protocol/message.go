@@ -50,3 +50,9 @@ func (m *Message) Validate() error {
 
 	return nil
 }
+
+func (m *Message) Size() uint64 {
+	return uint64(
+		len(m.Payload) + HeaderSize,
+	)
+}

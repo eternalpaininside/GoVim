@@ -2,11 +2,11 @@ package core_metrics
 
 import "sync/atomic"
 
-type PeakCauge struct {
+type PeakGauge struct {
 	value atomic.Uint64
 }
 
-func (p *PeakCauge) Observe(value uint64) {
+func (p *PeakGauge) Observe(value uint64) {
 	for {
 		old := p.value.Load()
 		if value <= old {
@@ -21,6 +21,6 @@ func (p *PeakCauge) Observe(value uint64) {
 	}
 }
 
-func (p *PeakCauge) Value() uint64 {
+func (p *PeakGauge) Value() uint64 {
 	return p.value.Load()
 }

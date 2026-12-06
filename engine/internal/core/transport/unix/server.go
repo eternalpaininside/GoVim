@@ -36,6 +36,7 @@ type UnixServer struct {
 	done chan struct{}
 
 	closeError error
+	metrics    Metrics
 }
 
 // NewServer creates a new Server.
@@ -99,6 +100,8 @@ func (s *UnixServer) Run(
 
 	s.listener = listener
 	s.started = true
+
+	s.metrics.OnServerStarted()
 
 	chErr := make(chan error, 1)
 	s.wg.Go(func() {
@@ -192,6 +195,7 @@ func (s *UnixServer) acceptLoop(
 			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
+			s.metrics.OnAcceptError()
 			return fmt.Errorf(
 				"listener accept: %w",
 				err,
@@ -213,6 +217,8 @@ func (s *UnixServer) registerConnection(
 	defer s.mtx.Unlock()
 
 	if s.closed {
+		s.metrics.OnConnectionRejected()
+
 		s.logger.Debug(
 			"server already closed",
 		)
@@ -226,6 +232,8 @@ func (s *UnixServer) registerConnection(
 	}
 
 	if len(s.conns) >= s.config.MaxConnections {
+		s.metrics.OnConnectionRejected()
+
 		s.logger.Debug(
 			"max connections count",
 			zap.Int(
@@ -252,8 +260,11 @@ func (s *UnixServer) registerConnection(
 		id,
 		rawConn,
 		s.config,
+		&s.metrics,
 	)
 	s.conns[id] = conn
+	s.metrics.OnConnectionAccepted()
+
 	s.logger.Info(
 		"add new connection",
 		zap.Uint64("connection_id", conn.ID()),
@@ -311,6 +322,8 @@ func (s *UnixServer) serveConnection(
 			conn,
 			message,
 		); err != nil {
+			s.metrics.OnHandlerError()
+
 			logger.Error(
 				"handler error",
 				zap.Error(err),
@@ -331,6 +344,8 @@ func (s *UnixServer) removeConnection(
 	defer s.mtx.Unlock()
 
 	delete(s.conns, conn.ID())
+	s.metrics.OnConnectionClosed()
+
 	s.logger.Debug(
 		"remove connection",
 		zap.Uint64("connection_id", conn.ID()),
@@ -400,4 +415,8 @@ func (s *UnixServer) IsRunning() bool {
 
 func (s *UnixServer) SocketPath() string {
 	return s.config.SocketPath
+}
+
+func (s *UnixServer) Metrics() MetricsSnapshot {
+	return s.metrics.Snapshot()
 }
