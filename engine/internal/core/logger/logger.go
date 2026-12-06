@@ -112,7 +112,7 @@ func (l *Logger) With(
 func (l *Logger) Close() {
 	if err := l.file.Close(); err != nil {
 		fmt.Printf(
-			"failed to close logger: %w",
+			"failed to close logger: %v\n",
 			err,
 		)
 	}
