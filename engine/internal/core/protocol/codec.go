@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"net"
 )
 
 func EncodeHeader(
@@ -246,15 +247,50 @@ func WriteMessage(
 		)
 	}
 
-	if err := WriteHeader(
-		w,
-		m.Header,
-	); err != nil {
-		return fmt.Errorf(
-			"write header: %w",
-			err,
-		)
-	}
+	switch t := w.(type) {
+	case *net.UnixConn:
+		var buf [HeaderSize]byte
 
-	return writeFull(w, m.Payload)
+		if err := EncodeHeader(
+			buf[:],
+			m.Header,
+		); err != nil {
+			return fmt.Errorf(
+				"encode header: %w",
+				err,
+			)
+		}
+
+		buffers := net.Buffers{
+			buf[:],
+			m.Payload,
+		}
+
+		n, err := buffers.WriteTo(t)
+		if err != nil {
+			return fmt.Errorf(
+				"write to buffers: %w",
+				err,
+			)
+		}
+
+		if n != int64(HeaderSize+len(m.Payload)) {
+			return io.ErrShortWrite
+		}
+
+		return nil
+	default:
+		if err := WriteHeader(
+			w,
+			m.Header,
+		); err != nil {
+			return fmt.Errorf(
+				"write header: %w",
+				err,
+			)
+		}
+
+		return writeFull(w, m.Payload)
+
+	}
 }
