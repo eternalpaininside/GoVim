@@ -83,17 +83,20 @@ func benchmarkProtocolUnixRoundTrip(
 			b.Fatal(err)
 		}
 
+		reader := protocol.NewReader(server)
+		writer := protocol.NewWriter(server)
+
 		serverWG.Go(func() {
 			defer server.Close()
 
 			for {
-				message, err := protocol.ReadMessage(server)
+				message, err := reader.ReadMessage()
 				if err != nil {
 					return
 				}
 
-				if err := protocol.WriteMessage(
-					server, message,
+				if err := writer.WriteMessage(
+					message,
 				); err != nil {
 					return
 				}
@@ -119,6 +122,13 @@ func benchmarkProtocolUnixRoundTrip(
 
 	var clientWG sync.WaitGroup
 
+	readers := make([]*protocol.ProtocolReader, 0, clients)
+	writers := make([]*protocol.ProtocolWriter, 0, clients)
+	for _, conn := range connections {
+		readers = append(readers, protocol.NewReader(conn))
+		writers = append(writers, protocol.NewWriter(conn))
+	}
+
 	errs := make(chan error, clients)
 
 	b.ReportAllocs()
@@ -126,7 +136,7 @@ func benchmarkProtocolUnixRoundTrip(
 	b.ResetTimer()
 
 	// Измеряемый участок.
-	for i, conn := range connections {
+	for i := range connections {
 		iterations := b.N / clients
 
 		if i < b.N%clients {
@@ -135,18 +145,18 @@ func benchmarkProtocolUnixRoundTrip(
 
 		clientWG.Go(func() {
 			message := messages[i]
+			reader := readers[i]
+			writer := writers[i]
 
 			for range iterations {
-				if err := protocol.WriteMessage(
-					conn, message,
+				if err := writer.WriteMessage(
+					message,
 				); err != nil {
 					errs <- err
 					return
 				}
 
-				if _, err := protocol.ReadMessage(
-					conn,
-				); err != nil {
+				if _, err := reader.ReadMessage(); err != nil {
 					errs <- err
 					return
 				}

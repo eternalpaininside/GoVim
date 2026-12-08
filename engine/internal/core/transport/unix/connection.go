@@ -16,6 +16,9 @@ type Connection struct {
 	id   uint64
 	conn net.Conn
 
+	reader *protocol.ProtocolReader
+	writer *protocol.ProtocolWriter
+
 	readMtx  sync.Mutex
 	writeMtx sync.Mutex
 
@@ -41,6 +44,8 @@ func NewConnection(
 	return &Connection{
 		id:           id,
 		conn:         conn,
+		reader:       protocol.NewReader(conn),
+		writer:       protocol.NewWriter(conn),
 		readTimeout:  cfg.ReadTimeout,
 		writeTimeout: cfg.WriteTimeout,
 		metrics:      metrics,
@@ -89,9 +94,7 @@ func (c *Connection) Read() (*protocol.Message, error) {
 		}
 	}
 
-	message, err := protocol.ReadMessage(
-		c.conn,
-	)
+	message, err := c.reader.ReadMessage()
 	if err != nil {
 		if !errors.Is(err, io.EOF) &&
 			!errors.Is(err, net.ErrClosed) {
@@ -148,8 +151,7 @@ func (c *Connection) Write(
 		}
 	}
 
-	if err := protocol.WriteMessage(
-		c.conn,
+	if err := c.writer.WriteMessage(
 		message,
 	); err != nil {
 		if !errors.Is(err, net.ErrClosed) {
