@@ -89,14 +89,17 @@ func benchmarkProtocolUnixRoundTrip(
 		serverWG.Go(func() {
 			defer server.Close()
 
+			var message protocol.Message
+
 			for {
-				message, err := reader.ReadMessage()
-				if err != nil {
+				if err := reader.ReadMessageInto(
+					&message,
+				); err != nil {
 					return
 				}
 
 				if err := writer.WriteMessage(
-					message,
+					&message,
 				); err != nil {
 					return
 				}
@@ -144,19 +147,23 @@ func benchmarkProtocolUnixRoundTrip(
 		}
 
 		clientWG.Go(func() {
-			message := messages[i]
 			reader := readers[i]
 			writer := writers[i]
 
+			request := messages[i]
+			var response protocol.Message
+
 			for range iterations {
 				if err := writer.WriteMessage(
-					message,
+					request,
 				); err != nil {
 					errs <- err
 					return
 				}
 
-				if _, err := reader.ReadMessage(); err != nil {
+				if err := reader.ReadMessageInto(
+					&response,
+				); err != nil {
 					errs <- err
 					return
 				}

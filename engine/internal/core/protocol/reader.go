@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 )
 
 type ProtocolReader struct {
@@ -62,4 +63,49 @@ func (pr *ProtocolReader) ReadMessage() (*Message, error) {
 		Header:  header,
 		Payload: payload,
 	}, nil
+}
+
+func (pr *ProtocolReader) ReadMessageInto(
+	dest *Message,
+) error {
+	if dest == nil {
+		return ErrNilMessage
+	}
+
+	header, err := pr.ReadHeader()
+	if err != nil {
+		return fmt.Errorf(
+			"read protocol header: %w",
+			err,
+		)
+	}
+
+	var payload []byte
+	if header.Length > 0 {
+		size := int(header.Length)
+		
+		if cap(payload) < size {
+			payload = slices.Grow(payload, size)
+		} else {
+			payload = payload[:size]
+		}
+
+		if _, err := io.ReadFull(
+			pr.reader,
+			payload,
+		); err != nil {
+			if errors.Is(err, io.EOF) {
+				err = io.ErrUnexpectedEOF
+			}
+			return fmt.Errorf(
+				"protocol read full payload: %w",
+				err,
+			)
+		}
+	}
+
+	dest.Header = header
+	dest.Payload = payload
+
+	return nil
 }

@@ -115,6 +115,51 @@ func (c *Connection) Read() (*protocol.Message, error) {
 	return message, nil
 }
 
+func (c *Connection) ReadInto(
+	dest *protocol.Message,
+) error {
+	c.readMtx.Lock()
+	defer c.readMtx.Unlock()
+
+	if c.IsClosed() {
+		return ErrConnectionClosed
+	}
+
+	if dest == nil {
+		return protocol.ErrNilMessage
+	}
+
+	if c.readTimeout > 0 {
+		if err := c.conn.SetReadDeadline(
+			time.Now().Add(c.readTimeout),
+		); err != nil {
+			if !errors.Is(err, net.ErrClosed) {
+				c.metrics.OnReadError()
+			}
+
+			return fmt.Errorf(
+				"conn set read deadline: %w",
+				err,
+			)
+		}
+	}
+
+	if err := c.reader.ReadMessageInto(
+		dest,
+	); err != nil {
+		c.metrics.OnReadError()
+		return fmt.Errorf(
+			"read message into: %w",
+			err,
+		)
+	}
+
+	c.metrics.messagesReceived.Inc()
+	c.metrics.bytesReceived.Add(dest.Size())
+
+	return nil
+}
+
 func (c *Connection) Write(
 	message *protocol.Message,
 ) error {
