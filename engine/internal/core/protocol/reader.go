@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 )
 
 type ProtocolReader struct {
@@ -65,6 +64,14 @@ func (pr *ProtocolReader) ReadMessage() (*Message, error) {
 	}, nil
 }
 
+// ReadMessageInto reads message into dest,
+// reusing its payload buffer when possible.
+//
+// Previously returned payload data may be
+// overwritten, including on read failuer.
+//
+// The caller must not access dest concurently
+// with this method.
 func (pr *ProtocolReader) ReadMessageInto(
 	dest *Message,
 ) error {
@@ -80,16 +87,16 @@ func (pr *ProtocolReader) ReadMessageInto(
 		)
 	}
 
-	var payload []byte
-	if header.Length > 0 {
-		size := int(header.Length)
-		
-		if cap(payload) < size {
-			payload = slices.Grow(payload, size)
-		} else {
-			payload = payload[:size]
-		}
+	size := int(header.Length)
+	payload := dest.Payload
 
+	if cap(payload) < size {
+		payload = make([]byte, size)
+	} else {
+		payload = payload[:size]
+	}
+
+	if header.Length > 0 {
 		if _, err := io.ReadFull(
 			pr.reader,
 			payload,
