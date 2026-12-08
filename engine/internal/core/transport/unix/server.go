@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	core_logger "github.com/eternalpaininside/GoVim/engine/internal/core/logger"
+	admission "github.com/eternalpaininside/GoVim/engine/internal/core/transport/admission"
 	"go.uber.org/zap"
 )
 
@@ -37,6 +38,7 @@ type UnixServer struct {
 
 	closeError error
 	metrics    Metrics
+	controller admission.AdmissionController
 }
 
 // NewServer creates a new Server.
@@ -60,13 +62,16 @@ func NewServer(
 		return nil, ErrNilHandler
 	}
 
+	controller := admission.NewController(int64(config.MaxConnections))
+
 	return &UnixServer{
-		config:  config,
-		handler: handler,
-		conns:   make(map[uint64]*Connection),
-		logger:  logger,
-		cancel:  nil,
-		done:    make(chan struct{}),
+		config:     config,
+		handler:    handler,
+		conns:      make(map[uint64]*Connection),
+		logger:     logger,
+		cancel:     nil,
+		done:       make(chan struct{}),
+		controller: controller,
 	}, nil
 }
 
@@ -195,11 +200,31 @@ func (s *UnixServer) acceptLoop(
 			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
+
 			s.metrics.OnAcceptError()
+			
 			return fmt.Errorf(
 				"listener accept: %w",
 				err,
 			)
+		}
+
+		if s.controller.TryAcquire() {
+			s.metrics.OnConnectionRejected()
+
+			s.logger.Debug(
+				"max connection limit reached",
+				zap.Int64("acitve", s.controller.Active()),
+				zap.Int64("limit", s.controller.Limit())
+			)
+
+			if err := rawConn.Close(); err != nil {
+				s.logger.Error(
+					"rejected connection close",
+					zap.Error(err),
+				)
+			}
+			continue
 		}
 
 		s.registerConnection(
@@ -217,11 +242,12 @@ func (s *UnixServer) registerConnection(
 	defer s.mtx.Unlock()
 
 	if s.closed {
+		defer s.controller.Release()
+
 		s.metrics.OnConnectionRejected()
 
-		s.logger.Debug(
-			"server already closed",
-		)
+		s.logger.Debug("server already closed")
+
 		if err := rawConn.Close(); err != nil {
 			s.logger.Error(
 				"raw connection close",
@@ -231,37 +257,16 @@ func (s *UnixServer) registerConnection(
 		return
 	}
 
-	if len(s.conns) >= s.config.MaxConnections {
-		s.metrics.OnConnectionRejected()
-
-		s.logger.Debug(
-			"max connections count",
-			zap.Int(
-				"active_connections",
-				len(s.conns),
-			),
-			zap.Int(
-				"max_connections",
-				s.config.MaxConnections,
-			),
-		)
-
-		if err := rawConn.Close(); err != nil {
-			s.logger.Error(
-				"raw connection close",
-				zap.Error(err),
-			)
-		}
-		return
-	}
 
 	id := s.nextID.Add(1)
+	
 	conn := NewConnection(
 		id,
 		rawConn,
 		s.config,
 		&s.metrics,
 	)
+
 	s.conns[id] = conn
 	s.metrics.OnConnectionAccepted()
 
@@ -271,6 +276,8 @@ func (s *UnixServer) registerConnection(
 	)
 
 	s.wg.Go(func() {
+		defer s.controller.Release()
+
 		s.serveConnection(
 			ctx,
 			conn,
