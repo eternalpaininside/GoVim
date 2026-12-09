@@ -53,9 +53,11 @@ func waitFor(t *testing.T, condition func() bool) {
 	}
 }
 
-func startTestServer(
+func startTestServerWithRequestConfig(
 	t *testing.T,
 	maxConnections int,
+	maxConcurrentRequests int64,
+	requestTimeout time.Duration,
 	handler Handler,
 ) (*UnixServer, context.CancelFunc, <-chan struct{}) {
 	t.Helper()
@@ -74,12 +76,13 @@ func startTestServer(
 	}
 
 	cfg := Config{
-		SocketPath:      filepath.Join(dir, "s.sock"),
-		MaxConnections:  maxConnections,
-		MaxConcurrentRequests: int64(maxConnections),
-		ReadTimeout:     0,
-		WriteTimeout:    time.Second,
-		ShutdownTimeout: 3 * time.Second,
+		SocketPath:            filepath.Join(dir, "s.sock"),
+		MaxConnections:        maxConnections,
+		MaxConcurrentRequests: int64(maxConcurrentRequests),
+		RequestTimeout:        requestTimeout,
+		ReadTimeout:           0,
+		WriteTimeout:          time.Second,
+		ShutdownTimeout:       3 * time.Second,
 	}
 
 	server, err := NewServer(cfg, logger, handler)
@@ -111,6 +114,22 @@ func startTestServer(
 	waitFor(t, server.IsRunning)
 
 	return server, cancel, done
+}
+
+func startTestServer(
+	t *testing.T,
+	maxConnections int,
+	handler Handler,
+) (*UnixServer, context.CancelFunc, <-chan struct{}) {
+	t.Helper()
+
+	return startTestServerWithRequestConfig(
+		t,
+		maxConnections,
+		int64(maxConnections),
+		0,
+		handler,
+	)
 }
 
 func dialTestServer(
