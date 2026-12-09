@@ -1,6 +1,7 @@
 package core_transport_request
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -9,10 +10,12 @@ import (
 func TestRequest_ConcurrentStart(t *testing.T) {
 	const workers = 1024
 
-	req := NewRequest(ID{
-		ConnectionID: 1,
-		RequestID:    1,
-	})
+	ctx := context.Background()
+	req := NewRequest(ctx,
+		ID{
+			ConnectionID: 1,
+			RequestID:    1,
+		}, 0)
 
 	var successful atomic.Int64
 	var wg sync.WaitGroup
@@ -44,10 +47,13 @@ func TestRequest_ConcurrentStart(t *testing.T) {
 func TestRequest_ConcurrentCompletion(t *testing.T) {
 	const workers = 1024
 
-	req := NewRequest(ID{
-		ConnectionID: 1,
-		RequestID:    1,
-	})
+	ctx := context.Background()
+
+	req := NewRequest(ctx,
+		ID{
+			ConnectionID: 1,
+			RequestID:    1,
+		}, 0)
 
 	if !req.TryTransition(StateRunning) {
 		t.Fatal("failed to start request")
@@ -111,11 +117,13 @@ func TestRequest_ConcurrentLifecycle(t *testing.T) {
 		StateRejected,
 	}
 
+	ctx := context.Background()
 	for i := range iterations {
-		req := NewRequest(ID{
-			ConnectionID: 1,
-			RequestID:    uint64(i + 1),
-		})
+		req := NewRequest(ctx,
+			ID{
+				ConnectionID: 1,
+				RequestID:    uint64(i + 1),
+			}, 0)
 
 		var terminalTransitions atomic.Int64
 		var wg sync.WaitGroup

@@ -9,7 +9,7 @@ type connections map[uint64]requests
 type Registry struct {
 	mtx sync.RWMutex
 
-	conns        connections
+	conns         connections
 	requestsCount int
 }
 
@@ -114,4 +114,29 @@ func (r *Registry) ConnectionCount(
 	return len(
 		r.conns[connectionID],
 	)
+}
+
+func (r *Registry) Cancel(id ID) bool {
+	req, ok := r.Get(id)
+	if !ok ||
+		req.IsTerminal() {
+		return false
+	}
+
+	req.Cancel()
+	return true
+}
+
+func (r *Registry) CancelConnection(
+	connectionID uint64,
+) {
+	reqs := r.ConnectionRequests(
+		connectionID,
+	)
+
+	for _, req := range reqs {
+		if !req.IsTerminal() {
+			req.Cancel()
+		}
+	} 
 }

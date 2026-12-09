@@ -1,6 +1,7 @@
 package core_transport_request
 
 import (
+	"context"
 	"testing"
 )
 
@@ -8,10 +9,12 @@ func BenchmarkRequest_Lifecycle(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		req := NewRequest(ID{
-			ConnectionID: 1,
-			RequestID:    1,
-		})
+		ctx := context.Background()
+		req := NewRequest(ctx,
+			ID{
+				ConnectionID: 1,
+				RequestID:    1,
+			}, 0)
 
 		req.TryTransition(StateQueued)
 		req.TryTransition(StateRunning)
@@ -23,11 +26,13 @@ func BenchmarkRequest_ParallelLifecycle(b *testing.B) {
 	b.ReportAllocs()
 
 	b.RunParallel(func(pb *testing.PB) {
+		ctx := context.Background()
 		for pb.Next() {
-			req := NewRequest(ID{
-				ConnectionID: 1,
-				RequestID:    1,
-			})
+			req := NewRequest(ctx,
+				ID{
+					ConnectionID: 1,
+					RequestID:    1,
+				}, 0)
 
 			req.TryTransition(StateQueued)
 			req.TryTransition(StateRunning)
@@ -37,10 +42,11 @@ func BenchmarkRequest_ParallelLifecycle(b *testing.B) {
 }
 
 func BenchmarkRequest_RejectedTransition(b *testing.B) {
-	req := NewRequest(ID{
+	ctx := context.Background()
+	req := NewRequest(ctx, ID{
 		ConnectionID: 1,
 		RequestID:    1,
-	})
+	}, 0)
 
 	req.TryTransition(StateRunning)
 	req.TryTransition(StateCompleted)

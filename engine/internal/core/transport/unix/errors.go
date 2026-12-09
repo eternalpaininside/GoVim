@@ -12,9 +12,6 @@ var (
 	ErrInvalidConnectionsCount = errors.New(
 		"transport: invalid connections count",
 	)
-	ErrInvalidConcurrentRequests = errors.New(
-		"transport: invalid concurrent requests number",
-	)
 	ErrInvalidTimeout = errors.New(
 		"transport: invalid timeout",
 	)

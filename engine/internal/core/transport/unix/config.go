@@ -9,7 +9,6 @@ type Config struct {
 	SocketPath string `envconfig:"SOCKET_PATH" required:"true"`
 
 	MaxConnections        int `envconfig:"MAX_CONNECTIONS" default:"32"`
-	MaxConcurrentRequests int `envconfig:"MAX_CONCURRENT_REQUESTS" default:"8"`
 
 	ReadTimeout     time.Duration `envconfig:"READ_TIMEOUT" default:"0s"`
 	WriteTimeout    time.Duration `envconfig:"WRITE_TIMEOUT" default:"10s"`
@@ -23,9 +22,6 @@ func (c Config) Validate() error {
 
 	if c.MaxConnections <= 0 {
 		return ErrInvalidConnectionsCount
-	}
-	if c.MaxConcurrentRequests <= 0 {
-		return ErrInvalidConcurrentRequests
 	}
 
 	if c.ReadTimeout < 0 ||

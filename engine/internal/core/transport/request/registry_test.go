@@ -1,6 +1,7 @@
 package core_transport_request
 
 import (
+	"context"
 	"sync"
 	"testing"
 )
@@ -15,6 +16,7 @@ func TestRegistry_ConcurrentLifecycle(t *testing.T) {
 	registry := NewRegistry()
 
 	var wg sync.WaitGroup
+	ctx := context.Background()
 
 	for i := range workers {
 		wg.Go(func() {
@@ -24,7 +26,7 @@ func TestRegistry_ConcurrentLifecycle(t *testing.T) {
 					RequestID:    uint64(i*iterations + j + 1),
 				}
 
-				req := NewRequest(id)
+				req := NewRequest(ctx, id, 0)
 
 				if !registry.Register(req) {
 					t.Error("registration failed")
