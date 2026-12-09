@@ -183,5 +183,3 @@ func rawBenchWriteFull(
 
 	return nil
 }
-
-

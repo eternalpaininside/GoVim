@@ -30,7 +30,7 @@ func NewListener(
 
 	if _, err := os.Lstat(path); err == nil {
 		return nil, ErrSocketAlreadyExists
-	}else if !os.IsNotExist(err) {
+	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf(
 			"socket lstat: %w",
 			err,
@@ -39,7 +39,7 @@ func NewListener(
 
 	addr := &net.UnixAddr{
 		Name: path,
-		Net: socketName,
+		Net:  socketName,
 	}
 
 	listener, err := net.ListenUnix(
@@ -67,7 +67,7 @@ func NewListener(
 
 	return &Listener{
 		listener: listener,
-		path: path,
+		path:     path,
 	}, nil
 }
 

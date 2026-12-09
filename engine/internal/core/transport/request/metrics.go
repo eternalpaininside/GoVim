@@ -6,7 +6,7 @@ import (
 	core_metrics "github.com/eternalpaininside/GoVim/engine/internal/core/metrics"
 )
 
-type RequestsMetrics struct {
+type Metrics struct {
 	received   core_metrics.Counter
 	started    core_metrics.Counter
 	completed  core_metrics.Counter
@@ -23,26 +23,26 @@ type RequestsMetrics struct {
 	totalExecutionTime core_metrics.Counter
 }
 
-func (rm *RequestsMetrics) OnStarted() {
+func (rm *Metrics) OnStarted() {
 	rm.started.Inc()
 
 	active := rm.active.Inc()
 	rm.peak.Observe(uint64(active))
 }
 
-func (rm *RequestsMetrics) OnReceived() {
+func (rm *Metrics) OnReceived() {
 	rm.received.Inc()
 }
 
-func (rm *RequestsMetrics) OnDuplicate() {
+func (rm *Metrics) OnDuplicate() {
 	rm.duplicates.Inc()
 }
 
-func (rm *RequestsMetrics) OnOverloaded() {
+func (rm *Metrics) OnOverloaded() {
 	rm.overloaded.Inc()
 }
 
-func (rm *RequestsMetrics) OnFinished(
+func (rm *Metrics) OnFinished(
 	state State,
 	duration time.Duration,
 	started bool,
@@ -85,7 +85,7 @@ type MetricsSnapshot struct {
 	TotalExecutionTime time.Duration
 }
 
-func (rm *RequestsMetrics) Snapshot() MetricsSnapshot {
+func (rm *Metrics) Snapshot() MetricsSnapshot {
 	return MetricsSnapshot{
 		Received:   rm.received.Value(),
 		Started:    rm.started.Value(),

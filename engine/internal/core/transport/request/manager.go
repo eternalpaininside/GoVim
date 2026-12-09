@@ -15,7 +15,7 @@ type Manager struct {
 	registry *Registry
 	limiter  admission.AdmissionController
 
-	metrics RequestsMetrics
+	metrics Metrics
 }
 
 // NewManager creates a new Manager.
@@ -52,45 +52,33 @@ func (m *Manager) Execute(
 	)
 	defer req.Cancel()
 
-	var (
-		acquired bool
-		started   bool
-		startedAt time.Time
-	)
-
-	defer func() {
-		if !req.IsTerminal() {
-			if started {
-				req.TryTransition(StateFailed)
-			}else {
-				req.TryTransition(StateRejected)
-			}
-		}
-
-		var duration time.Duration
-		if started {
-			duration = time.Since(startedAt)
-		}
-
-		m.metrics.OnFinished(
-			req.State(),
-			duration,
-			started,
-		)
-
-		if acquired {
-			m.limiter.Release()
-		}
-	}()
-
 	if !m.registry.Register(req) {
 		req.TryTransition(StateRejected)
+
 		m.metrics.OnDuplicate()
+		m.metrics.OnFinished(
+			StateRejected,
+			0,
+			false,
+		)
 
 		return ErrDuplicateRequest
 	}
 	defer m.registry.Remove(req)
 
+	if err := m.admit(req); err != nil {
+		m.finish(req, time.Time{})
+
+		return err
+	}
+	defer m.limiter.Release()
+
+	return m.execute(req, handler)
+}
+
+func (m *Manager) admit(
+	req *Request,
+) error {
 	if err := req.Context().Err(); err != nil {
 		state, _ := req.CancellationState()
 		req.TryTransition(state)
@@ -105,9 +93,22 @@ func (m *Manager) Execute(
 		return ErrOverloaded
 	}
 
-	acquired = true
+	return nil
+}
 
-	if err := req.Context().Err(); err != nil {
+func (m *Manager) execute(
+	req *Request,
+	handler Handler,
+) error {
+	var startedAt time.Time
+
+	defer func() {
+		m.finish(req, startedAt)
+	}()
+
+	ctx := req.Context()
+
+	if err := ctx.Err(); err != nil {
 		state, _ := req.CancellationState()
 		req.TryTransition(state)
 
@@ -118,30 +119,57 @@ func (m *Manager) Execute(
 		return ErrInvalidRequestState
 	}
 
-	started = true
 	startedAt = time.Now()
-
 	m.metrics.OnStarted()
 
-	err := handler(req.Context())
-	switch {
-	case req.Context().Err() != nil:
+	err := handler(ctx)
+
+	if ctxErr := ctx.Err(); ctxErr != nil {
 		state, _ := req.CancellationState()
 		req.TryTransition(state)
 
-		return req.Context().Err()
+		return ctxErr
+	}
 
-	case err != nil:
+	if err != nil {
 		req.TryTransition(StateFailed)
+
 		return fmt.Errorf(
 			"handler failed: %w",
 			err,
 		)
-	default:
-		req.TryTransition(StateCompleted)
 	}
 
+	req.TryTransition(StateCompleted)
+
 	return nil
+}
+
+func (m *Manager) finish(
+	req *Request,
+	startedAt time.Time,
+) {
+	started := !startedAt.IsZero()
+
+	if !req.IsTerminal() {
+		if started {
+			req.TryTransition(StateFailed)
+		} else {
+			req.TryTransition(StateRejected)
+		}
+	}
+
+	var duration time.Duration
+
+	if started {
+		duration = time.Since(startedAt)
+	}
+
+	m.metrics.OnFinished(
+		req.State(),
+		duration,
+		started,
+	)
 }
 
 func (m *Manager) Cancel(id ID) bool {

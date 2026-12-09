@@ -76,6 +76,7 @@ func startTestServer(
 	cfg := Config{
 		SocketPath:      filepath.Join(dir, "s.sock"),
 		MaxConnections:  maxConnections,
+		MaxConcurrentRequests: int64(maxConnections),
 		ReadTimeout:     0,
 		WriteTimeout:    time.Second,
 		ShutdownTimeout: 3 * time.Second,
@@ -310,7 +311,7 @@ func TestUnixServer_MaxConnections(t *testing.T) {
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 2 &&
-		server.controller.Active() == 2
+			server.controller.Active() == 2
 	})
 
 	snapshot = server.Metrics()

@@ -31,11 +31,13 @@ func startBenchmarkServer(b *testing.B) *UnixServer {
 	}
 
 	cfg := Config{
-		SocketPath:      filepath.Join(dir, "s.sock"),
-		MaxConnections:  128,
-		ReadTimeout:     0,
-		WriteTimeout:    5 * time.Second,
-		ShutdownTimeout: 5 * time.Second,
+		SocketPath:            filepath.Join(dir, "s.sock"),
+		MaxConnections:        128,
+		MaxConcurrentRequests: 128,
+		RequestTimeout:        0,
+		ReadTimeout:           0,
+		WriteTimeout:          5 * time.Second,
+		ShutdownTimeout:       5 * time.Second,
 	}
 
 	server, err := NewServer(
