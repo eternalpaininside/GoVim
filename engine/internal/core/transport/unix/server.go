@@ -202,20 +202,20 @@ func (s *UnixServer) acceptLoop(
 			}
 
 			s.metrics.OnAcceptError()
-			
+
 			return fmt.Errorf(
 				"listener accept: %w",
 				err,
 			)
 		}
 
-		if s.controller.TryAcquire() {
+		if !s.controller.TryAcquire() {
 			s.metrics.OnConnectionRejected()
 
 			s.logger.Debug(
 				"max connection limit reached",
-				zap.Int64("acitve", s.controller.Active()),
-				zap.Int64("limit", s.controller.Limit())
+				zap.Int64("active", s.controller.Active()),
+				zap.Int64("limit", s.controller.Limit()),
 			)
 
 			if err := rawConn.Close(); err != nil {
@@ -257,9 +257,8 @@ func (s *UnixServer) registerConnection(
 		return
 	}
 
-
 	id := s.nextID.Add(1)
-	
+
 	conn := NewConnection(
 		id,
 		rawConn,

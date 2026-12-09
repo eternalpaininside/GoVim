@@ -270,6 +270,10 @@ func TestUnixServer_MaxConnections(t *testing.T) {
 		return server.ConnectionsCount() == 2
 	})
 
+	if got := server.controller.Active(); got != 2 {
+		t.Fatalf("admission active: got %d, want 2", got)
+	}
+
 	third := dialTestServer(t, server)
 
 	waitFor(t, func() bool {
@@ -305,7 +309,8 @@ func TestUnixServer_MaxConnections(t *testing.T) {
 	dialTestServer(t, server)
 
 	waitFor(t, func() bool {
-		return server.ConnectionsCount() == 2
+		return server.ConnectionsCount() == 2 &&
+		server.controller.Active() == 2
 	})
 
 	snapshot = server.Metrics()
@@ -375,6 +380,10 @@ func TestUnixServer_ConcurrentShutdown(t *testing.T) {
 		snapshot.PeakConns != connections {
 		t.Fatalf("unexpected metrics: %+v", snapshot)
 	}
+
+	if got := server.controller.Active(); got != 0 {
+		t.Fatalf("admission slots leaked: %d", got)
+	}
 }
 
 func TestUnixServer_ShutdownTimeout(t *testing.T) {
@@ -440,6 +449,10 @@ func TestUnixServer_ShutdownTimeout(t *testing.T) {
 
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected deadline exceeded, got %v", err)
+	}
+
+	if got := server.controller.Active(); got != 1 {
+		t.Fatalf("premature slot release: %d", got)
 	}
 
 	unblock()
