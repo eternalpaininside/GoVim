@@ -2,76 +2,76 @@ package core_transport_rpc
 
 import "encoding/binary"
 
-type Request struct {
+type Call struct {
 	Method  MethodID
 	Payload []byte
 }
 
-func (r Request) Size() int {
+func (c Call) Size() int {
 	return MethodIDSize +
-		len(r.Payload)
+		len(c.Payload)
 }
 
-func DecodeRequest(
+func DecodeCall(
 	data []byte,
-) (Request, error) {
+) (Call, error) {
 	if len(data) < MethodIDSize {
-		return Request{}, ErrInvalidRequest
+		return Call{}, ErrInvalidCall
 	}
 
 	method := MethodID(binary.BigEndian.Uint32(
 		data,
 	))
 	if !method.Valid() {
-		return Request{}, ErrInvalidMethod
+		return Call{}, ErrInvalidMethod
 	}
 
-	return Request{
+	return Call{
 		Method:  method,
 		Payload: data[MethodIDSize:],
 	}, nil
 }
 
-func EncodeRequestInto(
+func EncodeCallInto(
 	dst []byte,
-	req Request,
+	call Call,
 ) (int, error) {
-	if !req.Method.Valid() {
+	if !call.Method.Valid() {
 		return 0, ErrInvalidMethod
 	}
 
 	if len(dst) < MethodIDSize ||
-		len(dst)-MethodIDSize < len(req.Payload) {
+		len(dst)-MethodIDSize < len(call.Payload) {
 		return 0, ErrBufferTooSmall
 	}
-	
-	size := req.Size()
-	encodeRequest(dst, req)
+
+	size := call.Size()
+	encodeCall(dst, call)
 
 	return size, nil
 }
 
-func EncodeRequest(
-	req Request,
+func EncodeCall(
+	call Call,
 ) ([]byte, error) {
-	if !req.Method.Valid() {
+	if !call.Method.Valid() {
 		return nil, ErrInvalidMethod
 	}
 
-	dest := make([]byte, req.Size())
-	encodeRequest(dest, req)
+	dest := make([]byte, call.Size())
+	encodeCall(dest, call)
 
 	return dest, nil
 }
 
-func encodeRequest(
+func encodeCall(
 	dst []byte,
-	req Request,
+	call Call,
 ) {
-	copy(dst[MethodIDSize:], req.Payload)
+	copy(dst[MethodIDSize:], call.Payload)
 
 	binary.BigEndian.PutUint32(
 		dst,
-		uint32(req.Method),
+		uint32(call.Method),
 	)
 }

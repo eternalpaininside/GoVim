@@ -53,7 +53,6 @@ func (r *Router) Resolve(
 	handler, ok := r.handlers[method]
 	return handler, ok
 }
-
 func (r *Router) Dispatch(
 	ctx context.Context,
 	method MethodID,
