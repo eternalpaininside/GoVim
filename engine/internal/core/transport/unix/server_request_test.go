@@ -3,12 +3,12 @@ package core_transport_unix
 import (
 	"context"
 	"errors"
-	"io"
 	"net"
 	"testing"
 	"time"
 
 	protocol "github.com/eternalpaininside/GoVim/engine/internal/core/protocol"
+	rpc "github.com/eternalpaininside/GoVim/engine/internal/core/transport/rpc"
 )
 
 func sendTestRequest(
@@ -21,7 +21,7 @@ func sendTestRequest(
 	message, err := protocol.NewMessage(
 		protocol.TypeRequest,
 		id,
-		nil,
+		[]byte{byte(id)},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -45,24 +45,35 @@ func waitRequestSignal(
 	}
 }
 
-func assertRequestConnectionClosed(
+func assertResponseStatus(
 	t *testing.T,
 	conn net.Conn,
+	requestID uint32,
+	status rpc.StatusCode,
 ) {
 	t.Helper()
 
-	_, err := protocol.ReadMessage(conn)
-	if err == nil {
-		t.Fatal("expected connection to be closed")
+	message, err := protocol.ReadMessage(conn)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		t.Fatalf("connection was not closed: %v", err)
+	if message.Header.Type != protocol.TypeResponse ||
+		message.Header.RequestID != requestID {
+		t.Fatalf("unexpected header: %+v", message.Header)
 	}
 
-	if !errors.Is(err, io.EOF) {
-		t.Fatalf("expected EOF, got %v", err)
+	response, err := rpc.DecodeResponse(message.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if response.Status != status {
+		t.Fatalf(
+			"status = %d, want %d",
+			response.Status,
+			status,
+		)
 	}
 }
 
@@ -72,22 +83,20 @@ func TestUnixServer_RequestLimit(t *testing.T) {
 
 	handler := testHandlerFunc(func(
 		ctx context.Context,
-		conn *Connection,
-		message *protocol.Message,
-	) error {
-		if message.Header.RequestID <= 2 {
+		payload []byte,
+	) ([]byte, error) {
+		if payload[0] <= 2 {
 			started <- struct{}{}
 
 			select {
 			case <-release:
 			case <-ctx.Done():
-				return ctx.Err()
+				return nil, ctx.Err()
 			}
 		}
 
-		return conn.Write(message)
+		return payload, nil
 	})
-
 	server, _, _ := startTestServerWithRequestConfig(
 		t,
 		8,
@@ -108,7 +117,10 @@ func TestUnixServer_RequestLimit(t *testing.T) {
 
 	sendTestRequest(t, conn3, 3)
 
-	assertRequestConnectionClosed(t, conn3)
+	assertResponseStatus(
+		t, conn3,
+		3, rpc.StatusOverloaded,
+	)
 
 	metrics := server.RequestsMetrics()
 
@@ -125,28 +137,17 @@ func TestUnixServer_RequestLimit(t *testing.T) {
 
 	close(release)
 
-	for _, conn := range []net.Conn{conn1, conn2} {
-		if _, err := protocol.ReadMessage(conn); err != nil {
-			t.Fatal(err)
-		}
+	assertResponseStatus(t, conn1, 1, rpc.StatusOK)
+	assertResponseStatus(t, conn2, 2, rpc.StatusOK)
 
-		conn.Close()
-	}
+	// Повторный запрос через ранее перегруженное соединение.
+	sendTestRequest(t, conn3, 4)
 
-	waitFor(t, func() bool {
-		return server.ConnectionsCount() == 0
-	})
+	assertResponseStatus(t, conn3, 4, rpc.StatusOK)
 
-	// Проверяем повторное использование освободившихся слотов.
-	conn4 := dialTestServer(t, server)
-
-	sendTestRequest(t, conn4, 4)
-
-	if _, err := protocol.ReadMessage(conn4); err != nil {
-		t.Fatal(err)
-	}
-
-	conn4.Close()
+	conn1.Close()
+	conn2.Close()
+	conn3.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0
@@ -168,15 +169,14 @@ func TestUnixServer_RequestLimit(t *testing.T) {
 func TestUnixServer_RequestTimeout(t *testing.T) {
 	handler := testHandlerFunc(func(
 		ctx context.Context,
-		conn *Connection,
-		message *protocol.Message,
-	) error {
-		if message.Header.RequestID == 1 {
+		payload []byte,
+	) ([]byte, error) {
+		if payload[0] == 1 {
 			<-ctx.Done()
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 
-		return conn.Write(message)
+		return payload, nil
 	})
 
 	server, _, _ := startTestServerWithRequestConfig(
@@ -191,12 +191,7 @@ func TestUnixServer_RequestTimeout(t *testing.T) {
 
 	sendTestRequest(t, conn, 1)
 
-	assertRequestConnectionClosed(t, conn)
-
-	waitFor(t, func() bool {
-		return server.ConnectionsCount() == 0
-	})
-
+	assertResponseStatus(t, conn, 1, rpc.StatusTimeout)
 	metrics := server.RequestsMetrics()
 
 	if metrics.Received != 1 ||
@@ -207,16 +202,12 @@ func TestUnixServer_RequestTimeout(t *testing.T) {
 		t.Fatalf("unexpected metrics: %+v", metrics)
 	}
 
-	// После таймаута менеджер должен принимать новые запросы.
-	nextConn := dialTestServer(t, server)
+	// Проверяем повторное использование соединения после timeout.
+	sendTestRequest(t, conn, 2)
 
-	sendTestRequest(t, nextConn, 2)
+	assertResponseStatus(t, conn, 2, rpc.StatusOK)
 
-	if _, err := protocol.ReadMessage(nextConn); err != nil {
-		t.Fatal(err)
-	}
-
-	nextConn.Close()
+	conn.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0
@@ -239,9 +230,8 @@ func TestUnixServer_RequestCancellation(t *testing.T) {
 
 	handler := testHandlerFunc(func(
 		ctx context.Context,
-		conn *Connection,
-		message *protocol.Message,
-	) error {
+		_ []byte,
+	) ([]byte, error) {
 		started <- struct{}{}
 
 		<-ctx.Done()
@@ -250,7 +240,7 @@ func TestUnixServer_RequestCancellation(t *testing.T) {
 			cancelled <- struct{}{}
 		}
 
-		return ctx.Err()
+		return nil, ctx.Err()
 	})
 
 	server, _, _ := startTestServerWithRequestConfig(

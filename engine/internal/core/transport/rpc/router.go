@@ -7,7 +7,7 @@ import (
 )
 
 type Router struct {
-	mtx sync.RWMutex
+	mtx      sync.RWMutex
 	handlers map[MethodID]Handler
 }
 
@@ -53,6 +53,7 @@ func (r *Router) Resolve(
 	handler, ok := r.handlers[method]
 	return handler, ok
 }
+
 func (r *Router) Dispatch(
 	ctx context.Context,
 	method MethodID,
@@ -74,10 +75,28 @@ func (r *Router) Dispatch(
 	return handler(ctx, payload)
 }
 
+func (r *Router) Handle(
+	ctx context.Context,
+	data []byte,
+) ([]byte, error) {
+	call, err := DecodeCall(data)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"decode call: %w",
+			err,
+		)
+	}
+
+	return r.Dispatch(
+		ctx,
+		call.Method,
+		call.Payload,
+	)
+}
+
 func (r *Router) Count() int {
 	r.mtx.RLock()
 	defer r.mtx.RUnlock()
 
 	return len(r.handlers)
 }
-

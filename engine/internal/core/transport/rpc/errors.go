@@ -39,7 +39,7 @@ func StatusFromError(
 ) StatusCode {
 	switch {
 	case err == nil:
-		return StatusOk
+		return StatusOK
 
 	case errors.Is(err, ErrInvalidCall),
 		errors.Is(err, ErrInvalidMethod):
@@ -64,4 +64,3 @@ func StatusFromError(
 		return StatusInternalError
 	}
 }
-

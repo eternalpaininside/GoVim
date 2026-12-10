@@ -8,7 +8,7 @@ const (
 )
 
 const (
-	StatusOk StatusCode = iota
+	StatusOK StatusCode = iota
 	StatusInvalidRequest
 	StatusMethodNotFound
 	StatusInvalidArguments
@@ -20,5 +20,5 @@ const (
 )
 
 func (s StatusCode) IsSuccess() bool {
-	return s == StatusOk
+	return s == StatusOK
 }

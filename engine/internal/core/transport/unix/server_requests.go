@@ -3,12 +3,14 @@ package core_transport_unix
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 
 	core_logger "github.com/eternalpaininside/GoVim/engine/internal/core/logger"
 	protocol "github.com/eternalpaininside/GoVim/engine/internal/core/protocol"
 	request "github.com/eternalpaininside/GoVim/engine/internal/core/transport/request"
+	rpc "github.com/eternalpaininside/GoVim/engine/internal/core/transport/rpc"
 	"go.uber.org/zap"
 )
 
@@ -48,16 +50,25 @@ func (s *UnixServer) serveConnection(
 			return
 		}
 
+		if message.Header.Type != protocol.TypeRequest {
+			logger.Warn("unexpected message type")
+			return
+		}
+
 		if err := s.executeRequest(
 			ctx,
 			conn,
 			message,
 		); err != nil {
-			s.logRequestError(
-				logger,
-				message.Header.RequestID,
-				err,
+			logger.Error(
+				"response write error",
+				zap.Uint32(
+					"request_id",
+					message.Header.RequestID,
+				),
+				zap.Error(err),
 			)
+
 			return
 		}
 	}
@@ -75,17 +86,73 @@ func (s *UnixServer) executeRequest(
 		RequestID:    uint64(message.Header.RequestID),
 	}
 
-	return s.requestManager.Execute(
+	var payload []byte
+
+	err := s.requestManager.Execute(
 		ctx,
 		id,
 		func(requestCtx context.Context) error {
-			return s.handler.Handle(
+			var err error
+			payload, err = s.handler.Handle(
 				requestCtx,
-				conn,
-				message,
+				message.Payload,
 			)
+
+			return err
 		},
 	)
+
+	response := rpc.Response{
+		Status:  rpc.StatusOK,
+		Payload: payload,
+	}
+
+	if err != nil {
+		s.logRequestError(
+			s.logger.With(
+				zap.Uint64("connection_id", conn.ID()),
+			),
+			message.Header.RequestID,
+			err,
+		)
+
+		response = rpc.ErrorResponse(err)
+	}
+
+	return s.writeResponse(
+		conn,
+		message.Header.RequestID,
+		response,
+	)
+}
+
+func (s *UnixServer) writeResponse(
+	conn *Connection,
+	requestID uint32,
+	response rpc.Response,
+) error {
+	payload := rpc.EncodeResponse(response)
+
+	message, err := protocol.NewMessage(
+		protocol.TypeResponse,
+		requestID,
+		payload,
+	)
+	if err != nil {
+		return fmt.Errorf(
+			"new protocol message: %w",
+			err,
+		)
+	}
+
+	if err = conn.Write(message); err != nil {
+		return fmt.Errorf(
+			"connection write message: %w",
+			err,
+		)
+	}
+
+	return nil
 }
 
 func (s *UnixServer) logRequestError(

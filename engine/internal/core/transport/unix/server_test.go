@@ -13,21 +13,20 @@ import (
 
 	core_logger "github.com/eternalpaininside/GoVim/engine/internal/core/logger"
 	protocol "github.com/eternalpaininside/GoVim/engine/internal/core/protocol"
+	rpc "github.com/eternalpaininside/GoVim/engine/internal/core/transport/rpc"
 	"go.uber.org/zap"
 )
 
 type testHandlerFunc func(
 	ctx context.Context,
-	conn *Connection,
-	message *protocol.Message,
-) error
+	payload []byte,
+) ([]byte, error)
 
 func (f testHandlerFunc) Handle(
 	ctx context.Context,
-	conn *Connection,
-	message *protocol.Message,
-) error {
-	return f(ctx, conn, message)
+	payload []byte,
+) ([]byte, error) {
+	return f(ctx, payload)
 }
 
 func waitFor(t *testing.T, condition func() bool) {
@@ -162,10 +161,9 @@ func dialTestServer(
 
 func echoHandler(
 	_ context.Context,
-	conn *Connection,
-	message *protocol.Message,
-) error {
-	return conn.Write(message)
+	payload []byte,
+) ([]byte, error) {
+	return payload, nil
 }
 
 func TestUnixServer_Lifecycle(t *testing.T) {
@@ -239,11 +237,21 @@ func TestUnixServer_MessageExchange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if response.Header != message.Header {
+	if response.Header.Type != protocol.TypeResponse ||
+		response.Header.RequestID != message.Header.RequestID {
 		t.Fatal("header mismatch")
 	}
 
-	if !bytes.Equal(response.Payload, message.Payload) {
+	result, err := rpc.DecodeResponse(response.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if result.Status != rpc.StatusOK {
+		t.Fatalf("unexpected status: %d", result.Status)
+	}
+
+	if !bytes.Equal(result.Payload, message.Payload) {
 		t.Fatal("payload mismatch")
 	}
 
@@ -258,7 +266,7 @@ func TestUnixServer_MessageExchange(t *testing.T) {
 		snapshot.MessagesReceived != 1 ||
 		snapshot.MessagesSent != 1 ||
 		snapshot.BytesReceived != message.Size() ||
-		snapshot.BytesSent != message.Size() {
+		snapshot.BytesSent != response.Size() {
 		t.Fatalf("unexpected metrics: %+v", snapshot)
 	}
 
@@ -420,14 +428,13 @@ func TestUnixServer_ShutdownTimeout(t *testing.T) {
 
 	handler := testHandlerFunc(func(
 		_ context.Context,
-		_ *Connection,
-		_ *protocol.Message,
-	) error {
+		_ []byte,
+	) ([]byte, error) {
 		close(entered)
 
 		<-release
 
-		return nil
+		return nil, nil
 	})
 
 	server, _, done := startTestServer(

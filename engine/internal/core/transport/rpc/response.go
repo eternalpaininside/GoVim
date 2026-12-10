@@ -76,7 +76,7 @@ func ErrorResponse(
 
 	var payload []byte
 
-	if status != StatusOk &&
+	if status != StatusOK &&
 		status != StatusInternalError {
 		payload = []byte(err.Error())
 	}
