@@ -10,8 +10,9 @@ type RequestManager interface {
 	Execute(
 		ctx context.Context,
 		id request.ID,
+		payload []byte,
 		handler request.Handler,
-	) error
+	) ([]byte, error)
 	Cancel(
 		id request.ID,
 	) bool

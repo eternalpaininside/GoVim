@@ -46,7 +46,7 @@ func StatusFromError(
 		return StatusInvalidRequest
 
 	case errors.Is(err, ErrMethodNotFound):
-		return StatusInvalidArguments
+		return StatusMethodNotFound
 
 	case errors.Is(err, core_transport_request.ErrOverloaded):
 		return StatusOverloaded

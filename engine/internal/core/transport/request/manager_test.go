@@ -79,23 +79,23 @@ func TestManager_ConcurrentExecution(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	handler := func(ctx context.Context) error {
+	handler := func(ctx context.Context, _ []byte) ([]byte, error) {
 		started <- struct{}{}
 
 		select {
 		case <-release:
-			return nil
+			return nil, nil
 		case <-ctx.Done():
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 	}
 
 	for i := range limit {
 		wg.Go(func() {
-			err := m.Execute(ctx, ID{
+			_, err := m.Execute(ctx, ID{
 				ConnectionID: 1,
 				RequestID:    uint64(i + 1),
-			}, handler)
+			}, nil, HandleFunc(handler))
 			if err != nil {
 				t.Errorf("execute: %v", err)
 			}
@@ -110,15 +110,15 @@ func TestManager_ConcurrentExecution(t *testing.T) {
 		t.Errorf("active = %d, want %d", active, limit)
 	}
 
-	unexpectedHandler := func(context.Context) error {
+	unexpectedHandler := func(_ context.Context, _ []byte) ([]byte, error) {
 		t.Error("rejected handler was executed")
-		return nil
+		return nil, nil
 	}
 
-	err := m.Execute(ctx, ID{
+	_, err := m.Execute(ctx, ID{
 		ConnectionID: 1,
 		RequestID:    1,
-	}, unexpectedHandler)
+	}, nil, HandleFunc(unexpectedHandler))
 
 	if !errors.Is(err, ErrDuplicateRequest) {
 		t.Errorf("expected duplicate error, got %v", err)
@@ -128,10 +128,10 @@ func TestManager_ConcurrentExecution(t *testing.T) {
 
 	for i := range rejected {
 		rejectedWG.Go(func() {
-			err := m.Execute(ctx, ID{
+			_, err := m.Execute(ctx, ID{
 				ConnectionID: 2,
 				RequestID:    uint64(i + 1),
-			}, unexpectedHandler)
+			}, nil, HandleFunc(unexpectedHandler))
 
 			if !errors.Is(err, ErrOverloaded) {
 				t.Errorf("expected overload, got %v", err)
@@ -174,21 +174,23 @@ func TestManager_CancelConnection(t *testing.T) {
 	started := make(chan struct{}, requests*2)
 	results := make(chan error, requests*2)
 
-	handler := func(ctx context.Context) error {
+	handler := func(ctx context.Context, _ []byte) ([]byte, error) {
 		started <- struct{}{}
 
 		<-ctx.Done()
 
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
 
 	for connectionID := uint64(1); connectionID <= 2; connectionID++ {
 		for i := range requests {
 			go func(connectionID uint64, requestID uint64) {
-				results <- m.Execute(ctx, ID{
+				_, err := m.Execute(ctx, ID{
 					ConnectionID: connectionID,
 					RequestID:    requestID,
-				}, handler)
+				}, nil, HandleFunc(handler))
+
+				results <- err
 			}(connectionID, uint64(i+1))
 		}
 	}
@@ -261,23 +263,25 @@ func TestManager_Timeout(t *testing.T) {
 
 	defer unblock()
 	go func() {
-		result <- m.Execute(
+		_, err := m.Execute(
 			context.Background(),
 			ID{
 				ConnectionID: 1,
 				RequestID:    1,
 			},
-			func(ctx context.Context) error {
+			nil,
+			HandleFunc(func(ctx context.Context, _ []byte) ([]byte, error) {
 				<-ctx.Done()
 
 				close(expired)
 
-				// Имитируем длительное завершение обработчика.
 				<-release
 
-				return ctx.Err()
-			},
+				return nil, ctx.Err()
+			}),
 		)
+
+		result <- err
 	}()
 
 	waitManagerSignal(t, expired)
@@ -286,16 +290,17 @@ func TestManager_Timeout(t *testing.T) {
 		t.Errorf("active = %d, want 1", active)
 	}
 
-	err := m.Execute(
+	_, err := m.Execute(
 		context.Background(),
 		ID{
 			ConnectionID: 2,
 			RequestID:    1,
 		},
-		func(context.Context) error {
+		nil,
+		HandleFunc(func(context.Context, []byte) ([]byte, error) {
 			t.Error("handler must not be executed")
-			return nil
-		},
+			return nil, nil
+		}),
 	)
 
 	if !errors.Is(err, ErrOverloaded) {
@@ -344,9 +349,12 @@ func TestManager_FailedExecution(t *testing.T) {
 
 	expected := errors.New("handler error")
 
-	err := m.Execute(ctx, id, func(context.Context) error {
-		return expected
-	})
+	_, err := m.Execute(
+		ctx, id, nil,
+		HandleFunc(func(context.Context, []byte) ([]byte, error) {
+			return nil, expected
+		}),
+	)
 
 	if !errors.Is(err, expected) {
 		t.Errorf("expected handler error, got %v", err)
@@ -361,18 +369,23 @@ func TestManager_FailedExecution(t *testing.T) {
 			}
 		}()
 
-		_ = m.Execute(ctx, id, func(context.Context) error {
-			panic(expected)
-		})
+		_, _ = m.Execute(
+			ctx, id, nil,
+			HandleFunc(func(context.Context, []byte) ([]byte, error) {
+				panic(expected)
+			}),
+		)
 	}()
 
 	assertManagerIdle(t, m)
 
 	// Проверяем повторное использование ID и слота.
-	err = m.Execute(ctx, id, func(context.Context) error {
-		return nil
-	})
-
+	_, err = m.Execute(
+		ctx, id, nil,
+		HandleFunc(func(context.Context, []byte) ([]byte, error) {
+			return nil, nil
+		}),
+	)
 	if err != nil {
 		t.Errorf("execute after panic: %v", err)
 	}

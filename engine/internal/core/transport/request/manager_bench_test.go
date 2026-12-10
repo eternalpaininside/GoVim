@@ -24,8 +24,15 @@ func newBenchmarkManager(
 	return m
 }
 
-func benchmarkHandler(context.Context) error {
-	return nil
+type handler struct{}
+
+var benchmarkHandler handler
+
+func (handler) Handle(
+	_ context.Context,
+	payload []byte,
+) ([]byte, error) {
+	return payload, nil
 }
 
 func BenchmarkManager_Execute(b *testing.B) {
@@ -40,9 +47,10 @@ func BenchmarkManager_Execute(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if err := m.Execute(
+		if _, err := m.Execute(
 			ctx,
 			id,
+			nil,
 			benchmarkHandler,
 		); err != nil {
 			b.Fatal(err)
@@ -66,9 +74,10 @@ func BenchmarkManager_ParallelExecute(b *testing.B) {
 		}
 
 		for pb.Next() {
-			if err := m.Execute(
+			if _, err := m.Execute(
 				ctx,
 				id,
+				nil,
 				benchmarkHandler,
 			); err != nil {
 				b.Error(err)
@@ -99,9 +108,10 @@ func BenchmarkManager_Overloaded(b *testing.B) {
 		}
 
 		for pb.Next() {
-			err := m.Execute(
+			_, err := m.Execute(
 				ctx,
 				id,
+				nil,
 				benchmarkHandler,
 			)
 

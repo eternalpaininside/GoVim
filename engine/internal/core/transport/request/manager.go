@@ -8,7 +8,24 @@ import (
 	admission "github.com/eternalpaininside/GoVim/engine/internal/core/transport/admission"
 )
 
-type Handler func(ctx context.Context) error
+type Handler interface {
+	Handle(
+		ctx context.Context,
+		payload []byte,
+	) ([]byte, error)
+}
+
+type HandleFunc func(
+	ctx context.Context,
+	payload []byte,
+) ([]byte, error)
+
+func (f HandleFunc) Handle(
+	ctx context.Context,
+	payload []byte,
+) ([]byte, error) {
+	return f(ctx, payload)
+}
 
 type Manager struct {
 	config   RequestConfig
@@ -41,8 +58,9 @@ func NewManager(
 func (m *Manager) Execute(
 	ctx context.Context,
 	id ID,
+	payload []byte,
 	handler Handler,
-) error {
+) ([]byte, error) {
 	m.metrics.OnReceived()
 
 	req := NewRequest(
@@ -62,18 +80,22 @@ func (m *Manager) Execute(
 			false,
 		)
 
-		return ErrDuplicateRequest
+		return nil, ErrDuplicateRequest
 	}
 	defer m.registry.Remove(req)
 
 	if err := m.admit(req); err != nil {
 		m.finish(req, time.Time{})
 
-		return err
+		return nil, err
 	}
 	defer m.limiter.Release()
 
-	return m.execute(req, handler)
+	return m.execute(
+		req,
+		payload,
+		handler,
+	)
 }
 
 func (m *Manager) admit(
@@ -98,8 +120,9 @@ func (m *Manager) admit(
 
 func (m *Manager) execute(
 	req *Request,
+	payload []byte,
 	handler Handler,
-) error {
+) ([]byte, error) {
 	var startedAt time.Time
 
 	defer func() {
@@ -112,29 +135,29 @@ func (m *Manager) execute(
 		state, _ := req.CancellationState()
 		req.TryTransition(state)
 
-		return err
+		return nil, err
 	}
 
 	if !req.TryTransition(StateRunning) {
-		return ErrInvalidRequestState
+		return nil, ErrInvalidRequestState
 	}
 
 	startedAt = time.Now()
 	m.metrics.OnStarted()
 
-	err := handler(ctx)
+	response, err := handler.Handle(ctx, payload)
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		state, _ := req.CancellationState()
 		req.TryTransition(state)
 
-		return ctxErr
+		return nil, ctxErr
 	}
 
 	if err != nil {
 		req.TryTransition(StateFailed)
 
-		return fmt.Errorf(
+		return nil, fmt.Errorf(
 			"handler failed: %w",
 			err,
 		)
@@ -142,7 +165,7 @@ func (m *Manager) execute(
 
 	req.TryTransition(StateCompleted)
 
-	return nil
+	return response, nil
 }
 
 func (m *Manager) finish(

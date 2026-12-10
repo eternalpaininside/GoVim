@@ -3,7 +3,6 @@ package core_transport_unix
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 
@@ -28,9 +27,15 @@ func (s *UnixServer) serveConnection(
 		zap.Uint64("connection_id", conn.ID()),
 	)
 
+	var (
+		message  protocol.Message
+		response protocol.Message
+	)
+
 	for ctx.Err() == nil {
-		message, err := conn.Read()
-		if err != nil {
+		if err := conn.ReadInto(
+			&message,
+		); err != nil {
 			switch {
 			case errors.Is(err, io.EOF),
 				errors.Is(err, net.ErrClosed),
@@ -58,7 +63,8 @@ func (s *UnixServer) serveConnection(
 		if err := s.executeRequest(
 			ctx,
 			conn,
-			message,
+			&message,
+			&response,
 		); err != nil {
 			logger.Error(
 				"response write error",
@@ -80,26 +86,18 @@ func (s *UnixServer) executeRequest(
 	ctx context.Context,
 	conn *Connection,
 	message *protocol.Message,
+	dest *protocol.Message,
 ) error {
 	id := request.ID{
 		ConnectionID: conn.ID(),
 		RequestID:    uint64(message.Header.RequestID),
 	}
 
-	var payload []byte
-
-	err := s.requestManager.Execute(
+	payload, err := s.requestManager.Execute(
 		ctx,
 		id,
-		func(requestCtx context.Context) error {
-			var err error
-			payload, err = s.handler.Handle(
-				requestCtx,
-				message.Payload,
-			)
-
-			return err
-		},
+		message.Payload,
+		s.handler,
 	)
 
 	response := rpc.Response{
@@ -123,6 +121,7 @@ func (s *UnixServer) executeRequest(
 		conn,
 		message.Header.RequestID,
 		response,
+		dest,
 	)
 }
 
@@ -130,29 +129,35 @@ func (s *UnixServer) writeResponse(
 	conn *Connection,
 	requestID uint32,
 	response rpc.Response,
+	dest *protocol.Message,
 ) error {
-	payload := rpc.EncodeResponse(response)
+	if len(response.Payload) >
+		protocol.MaxPayloadSize-rpc.StatusCodeSize {
+		return protocol.ErrPayloadTooLarge
+	}
 
-	message, err := protocol.NewMessage(
+	size := response.Size()
+
+	if cap(dest.Payload) < size {
+		dest.Payload = make([]byte, size)
+	} else {
+		dest.Payload = dest.Payload[:size]
+	}
+
+	if _, err := rpc.EncodeResponseInto(
+		dest.Payload,
+		response,
+	); err != nil {
+		return err
+	}
+
+	dest.Header = protocol.NewHeader(
 		protocol.TypeResponse,
 		requestID,
-		payload,
+		uint32(size),
 	)
-	if err != nil {
-		return fmt.Errorf(
-			"new protocol message: %w",
-			err,
-		)
-	}
 
-	if err = conn.Write(message); err != nil {
-		return fmt.Errorf(
-			"connection write message: %w",
-			err,
-		)
-	}
-
-	return nil
+	return conn.Write(dest)
 }
 
 func (s *UnixServer) logRequestError(
