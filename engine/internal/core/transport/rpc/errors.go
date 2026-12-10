@@ -16,4 +16,11 @@ var (
 	ErrInvalidHandler = errors.New(
 		"invalid handler",
 	)
+
+	ErrInvalidRequest = errors.New(
+		"invalid rpc request",
+	)
+	ErrBufferTooSmall = errors.New(
+		"buffer too small",
+	)
 )
