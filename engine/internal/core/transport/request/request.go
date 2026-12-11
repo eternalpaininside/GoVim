@@ -82,6 +82,19 @@ func (r *Request) TryTransition(next State) bool {
 	}
 }
 
+func (r *Request) CompareAndTransition(
+	from, to State,
+) bool {
+	if !from.CanTransitionTo(to) {
+		return false
+	}
+
+	return r.state.CompareAndSwap(
+		uint32(from),
+		uint32(to),
+	)
+}
+
 func (r *Request) Cancel() {
 	r.cancel()
 }
