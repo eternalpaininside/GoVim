@@ -78,9 +78,11 @@ func startTestServerWithRequestConfig(
 		SocketPath:            filepath.Join(dir, "s.sock"),
 		MaxConnections:        maxConnections,
 		MaxConcurrentRequests: int64(maxConcurrentRequests),
+		OutBoundQueueCapacity: 64,
 		RequestTimeout:        requestTimeout,
 		ReadTimeout:           0,
 		WriteTimeout:          time.Second,
+		EventTimeout:          3 * time.Second,
 		ShutdownTimeout:       3 * time.Second,
 	}
 

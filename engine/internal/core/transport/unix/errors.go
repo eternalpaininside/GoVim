@@ -30,4 +30,13 @@ var (
 	ErrServerAlreadyStarted = errors.New(
 		"transport: server already started",
 	)
+	ErrConnectionNotFound = errors.New(
+		"transport: connection not found",
+	)
+	ErrOutboundQueueFull = errors.New(
+		"outbound queue is full",
+	)
+	ErrInvalidOutboundQueueCapacity = errors.New(
+		"transport: invalid outbound queue capacity",
+	)
 )

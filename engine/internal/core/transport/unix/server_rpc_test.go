@@ -94,8 +94,8 @@ func TestUnixServer_RPC(t *testing.T) {
 	) rpc.Response {
 		t.Helper()
 
-		data, err := rpc.EncodeCall(rpc.Call{
-			Method:  method,
+		data, err := rpc.Encode(rpc.Call{
+			ID:  method,
 			Payload: payload,
 		})
 		if err != nil {

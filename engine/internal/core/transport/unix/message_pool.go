@@ -6,7 +6,7 @@ import (
 	protocol "github.com/eternalpaininside/GoVim/engine/internal/core/protocol"
 )
 
-const maxPooledPayloadSize = 64 * 1024
+const maxPooledPayloadSize = 128 * 1024
 
 type messagePool struct {
 	pool sync.Pool

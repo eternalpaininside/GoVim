@@ -66,8 +66,8 @@ func benchmarkRPCRoundTrip(
 		clients,
 	)
 
-	payload, err := rpc.EncodeCall(rpc.Call{
-		Method:  method,
+	payload, err := rpc.Encode(rpc.Call{
+		ID:      method,
 		Payload: make([]byte, size),
 	})
 	if err != nil {

@@ -19,13 +19,15 @@ type Connection struct {
 	reader *protocol.ProtocolReader
 	writer *protocol.ProtocolWriter
 
-	readMtx  sync.Mutex
-	writeMtx sync.Mutex
+	readMtx sync.Mutex
 
 	closed atomic.Bool
 
 	readTimeout  time.Duration
 	writeTimeout time.Duration
+
+	outbound  *outboundQueue
+	writeDone chan struct{}
 
 	metrics *Metrics
 }
@@ -48,7 +50,11 @@ func NewConnection(
 		writer:       protocol.NewWriter(conn),
 		readTimeout:  cfg.ReadTimeout,
 		writeTimeout: cfg.WriteTimeout,
-		metrics:      metrics,
+		outbound: newOutboundQueue(
+			cfg.OutBoundQueueCapacity,
+		),
+		writeDone: make(chan struct{}),
+		metrics:   metrics,
 	}
 }
 
@@ -67,6 +73,8 @@ func (c *Connection) Close() error {
 	) {
 		return nil
 	}
+
+	c.outbound.close()
 
 	return c.conn.Close()
 }
@@ -160,12 +168,9 @@ func (c *Connection) ReadInto(
 	return nil
 }
 
-func (c *Connection) Write(
+func (c *Connection) write(
 	message *protocol.Message,
 ) error {
-	c.writeMtx.Lock()
-	defer c.writeMtx.Unlock()
-
 	if c.IsClosed() {
 		return ErrConnectionClosed
 	}
@@ -213,6 +218,83 @@ func (c *Connection) Write(
 	c.metrics.OnMessageSent(
 		message.Size(),
 	)
+
+	return nil
+}
+
+func (c *Connection) writeLoop() error {
+	defer close(c.writeDone)
+
+	for message := range c.outbound.messages {
+		err := c.write(message.message)
+
+		c.outbound.complete(message, err)
+
+		if err != nil {
+			return fmt.Errorf(
+				"connection write message: %w",
+				err,
+			)
+		}
+	}
+
+	return nil
+}
+
+func (c *Connection) waitWriter() {
+	<-c.writeDone
+
+	c.outbound.drain()
+}
+
+func (c *Connection) enqueue(
+	message outboundMessage,
+) error {
+	if c.IsClosed() {
+		return ErrConnectionClosed
+	}
+
+	if !c.outbound.tryEnqueue(message) {
+		if c.IsClosed() {
+			return ErrConnectionClosed
+		}
+
+		return ErrOutboundQueueFull
+	}
+
+	return nil
+}
+
+func (c *Connection) reserveOutbound() error {
+	if c.IsClosed() {
+		return ErrConnectionClosed
+	}
+
+	if !c.outbound.tryReserve() {
+		if c.IsClosed() {
+			return ErrConnectionClosed
+		}
+
+		return ErrOutboundQueueFull
+	}
+
+	return nil
+}
+
+func (c *Connection) releaseOutbound() {
+	c.outbound.release()
+}
+
+func (c *Connection) enqueueReserved(
+	message outboundMessage,
+) error {
+	if !c.outbound.enqueueReserved(message) {
+		if c.IsClosed() {
+			return ErrConnectionClosed
+		}
+
+		return ErrOutboundQueueFull
+	}
 
 	return nil
 }

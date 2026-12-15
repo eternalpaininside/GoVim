@@ -14,8 +14,11 @@ type Config struct {
 	MaxConcurrentRequests int64         `envconfig:"MAX_CONCURRENT_REQUESTS" default:"8"`
 	RequestTimeout        time.Duration `envconfig:"REQUEST_TIMEOUT" default:"0s"`
 
+	OutBoundQueueCapacity int `envconfig:"OUTBOUND_QUEUE_CAPACITY" default:"64"`
+
 	ReadTimeout     time.Duration `envconfig:"READ_TIMEOUT" default:"0s"`
 	WriteTimeout    time.Duration `envconfig:"WRITE_TIMEOUT" default:"10s"`
+	EventTimeout    time.Duration `envconfig:"EVENT_TIMEOUT" default:"10s"`
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" required:"true"`
 }
 
@@ -30,9 +33,15 @@ func (c Config) Validate() error {
 
 	if c.ReadTimeout < 0 ||
 		c.WriteTimeout < 0 ||
+		c.EventTimeout <= 0 ||
 		c.ShutdownTimeout < 0 {
 		return ErrInvalidTimeout
 	}
+
+	if c.OutBoundQueueCapacity <= 0 {
+		return ErrInvalidOutboundQueueCapacity
+	}
+
 	return c.requestConfig().Validate()
 }
 

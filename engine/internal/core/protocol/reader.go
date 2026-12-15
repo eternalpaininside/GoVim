@@ -1,10 +1,13 @@
 package core_protocol
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
 )
+
+const readerBufferSize = 4 * 1024
 
 type ProtocolReader struct {
 	reader io.Reader
@@ -13,7 +16,10 @@ type ProtocolReader struct {
 
 func NewReader(r io.Reader) *ProtocolReader {
 	return &ProtocolReader{
-		reader: r,
+		reader: bufio.NewReaderSize(
+			r,
+			readerBufferSize,
+		),
 	}
 }
 

@@ -11,21 +11,20 @@ const (
 type MessageType uint8
 
 const (
-	TypeHandshake MessageType = 1 + iota
-	TypeHandshakeAck
-	TypeRequest
+	TypeRequest MessageType = 1 + iota
 	TypeResponse
-	TypeError
 	TypeEvent
-	TypeProgress
 	TypeCancel
-	TypePing
-	TypePong
 )
 
 func (t MessageType) Valid() bool {
-	return t >= TypeHandshake &&
-		t <= TypePong
+	switch t {
+	case TypeRequest, TypeResponse,
+		TypeEvent, TypeCancel:
+		return true
+	default:
+		return false
+	}
 }
 
 type Flags uint16

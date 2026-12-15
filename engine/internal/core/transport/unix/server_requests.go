@@ -3,6 +3,7 @@ package core_transport_unix
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"sync"
@@ -23,6 +24,26 @@ func (s *UnixServer) serveConnection(
 	logger := s.logger.With(
 		zap.Uint64("connection_id", conn.ID()),
 	)
+
+	go func() {
+		if err := conn.writeLoop(); err != nil {
+			if errors.Is(err, net.ErrClosed) ||
+				errors.Is(err, ErrConnectionClosed) {
+				logger.Debug(
+					"write loop stopped",
+					zap.Error(err),
+				)
+			} else {
+				logger.Error(
+					"write loop failed",
+					zap.Error(err),
+				)
+			}
+
+			conn.Close()
+		}
+	}()
+
 	var wg sync.WaitGroup
 
 	defer func() {
@@ -30,7 +51,9 @@ func (s *UnixServer) serveConnection(
 		s.requestManager.CancelConnection(conn.ID())
 
 		conn.Close()
+
 		wg.Wait()
+		conn.waitWriter()
 
 		s.removeConnection(conn)
 		logger.Info("serve connection complete")
@@ -58,69 +81,100 @@ func (s *UnixServer) serveConnection(
 			}
 		}
 
-		if message.Header.Type != protocol.TypeRequest {
-			logger.Warn(
-				"unexpected message type",
+		switch message.Header.Type {
+		case protocol.TypeCancel:
+			s.requestManager.Cancel(request.ID{
+				ConnectionID: conn.ID(),
+				RequestID:    uint64(message.Header.RequestID),
+			})
+			s.pool.Release(message)
+
+			continue
+		case protocol.TypeRequest:
+			req, err := s.requestManager.Admit(
+				ctx,
+				request.ID{
+					ConnectionID: conn.ID(),
+					RequestID:    uint64(message.Header.RequestID),
+				},
+			)
+			if err != nil {
+				s.logRequestError(
+					logger.With(
+						zap.Uint32(
+							"request_id",
+							message.Header.RequestID,
+						),
+					),
+					err,
+				)
+
+				dest := s.pool.Acquire()
+				err = s.prepareResponse(
+					dest,
+					message.Header.RequestID,
+					rpc.ErrorResponse(err),
+				)
+				s.pool.Release(message)
+				if err != nil {
+					s.pool.Release(dest)
+					return
+				}
+
+				if err := s.enqueueResponse(conn, dest); err != nil {
+					s.pool.Release(dest)
+					return
+				}
+
+				continue
+			}
+
+			wg.Add(1)
+
+			go s.handleRequest(
+				&wg,
+				conn,
+				req,
+				message,
+				logger,
+			)
+
+		default:
+			logger.Warn("unexpected message type",
 				zap.Uint8("message_type", uint8(message.Header.Type)),
-				zap.Uint8("expected_type", uint8(protocol.TypeRequest)),
 			)
 			s.pool.Release(message)
 
 			return
 		}
+	}
+}
 
-		req, err := s.requestManager.Admit(
-			ctx,
-			request.ID{
-				ConnectionID: conn.ID(),
-				RequestID:    uint64(message.Header.RequestID),
-			},
-		)
-		if err != nil {
-			s.logRequestError(
-				logger.With(
-					zap.Uint32(
-						"request_id",
-						message.Header.RequestID,
-					),
-				),
-				err,
-			)
-			writeErr := s.writeResponse(
-				conn,
+func (s *UnixServer) handleRequest(
+	wg *sync.WaitGroup,
+	conn *Connection,
+	req *request.Request,
+	message *protocol.Message,
+	logger *core_logger.Logger,
+) {
+	defer wg.Done()
+	defer s.pool.Release(message)
+
+	if err := s.executeRequest(
+		conn,
+		req,
+		message,
+	); err != nil {
+		logger.Error(
+			"response write error",
+			zap.Uint32(
+				"request_id",
 				message.Header.RequestID,
-				rpc.ErrorResponse(err),
-			)
+			),
+			zap.Error(err),
+		)
 
-			s.pool.Release(message)
-
-			if writeErr != nil {
-				return
-			}
-
-			continue
-		}
-
-		wg.Go(func() {
-			defer s.pool.Release(message)
-
-			if err := s.executeRequest(
-				conn,
-				req,
-				message,
-			); err != nil {
-				logger.Error(
-					"response write error",
-					zap.Uint32(
-						"request_id",
-						message.Header.RequestID,
-					),
-					zap.Error(err),
-				)
-
-				conn.Close()
-			}
-		})
+		conn.Close()
 	}
 }
 
@@ -129,8 +183,6 @@ func (s *UnixServer) executeRequest(
 	req *request.Request,
 	message *protocol.Message,
 ) error {
-	defer s.requestManager.Release(req)
-
 	payload, err := s.requestManager.Execute(
 		req,
 		message.Payload,
@@ -160,15 +212,53 @@ func (s *UnixServer) executeRequest(
 		response = rpc.ErrorResponse(err)
 	}
 
-	return s.writeResponse(
-		conn,
+	if err = conn.reserveOutbound(); err != nil {
+		s.requestManager.Release(req)
+
+		return fmt.Errorf(
+			"reserve outbound: %w",
+			err,
+		)
+	}
+
+	dest := s.pool.Acquire()
+
+	err = s.prepareResponse(
+		dest,
 		message.Header.RequestID,
 		response,
 	)
+
+	s.requestManager.Release(req)
+
+	if err != nil {
+		s.pool.Release(dest)
+		conn.releaseOutbound()
+
+		return fmt.Errorf(
+			"prepare response: %w",
+			err,
+		)
+	}
+
+	if err := conn.enqueueReserved(outboundMessage{
+		message: dest,
+		pool:    &s.pool,
+	}); err != nil {
+		s.pool.Release(dest)
+		conn.releaseOutbound()
+
+		return fmt.Errorf(
+			"enqueue response: %w",
+			err,
+		)
+	}
+
+	return nil
 }
 
-func (s *UnixServer) writeResponse(
-	conn *Connection,
+func (s *UnixServer) prepareResponse(
+	dest *protocol.Message,
 	requestID uint32,
 	response rpc.Response,
 ) error {
@@ -176,9 +266,6 @@ func (s *UnixServer) writeResponse(
 		protocol.MaxPayloadSize-rpc.StatusCodeSize {
 		return protocol.ErrPayloadTooLarge
 	}
-
-	dest := s.pool.Acquire()
-	defer s.pool.Release(dest)
 
 	size := response.Size()
 
@@ -195,13 +282,22 @@ func (s *UnixServer) writeResponse(
 		return err
 	}
 
-	dest.Header = protocol.NewHeader(
-		protocol.TypeResponse,
+	dest.Header = protocol.NewHeader(protocol.TypeResponse,
 		requestID,
 		uint32(size),
 	)
 
-	return conn.Write(dest)
+	return nil
+}
+
+func (s *UnixServer) enqueueResponse(
+	conn *Connection,
+	message *protocol.Message,
+) error {
+	return conn.enqueue(outboundMessage{
+		message: message,
+		pool:    &s.pool,
+	})
 }
 
 func (s *UnixServer) logRequestError(

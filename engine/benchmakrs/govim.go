@@ -3,6 +3,7 @@ package benchmarks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -61,8 +62,11 @@ func (t *GoVimTransport) Start(
 			MaxConnections:        config.Clients,
 			MaxConcurrentRequests: int64(config.Clients),
 
+			OutBoundQueueCapacity: 64,
+
 			RequestTimeout:  0,
 			ReadTimeout:     0,
+			EventTimeout:    10 * time.Second,
 			WriteTimeout:    5 * time.Second,
 			ShutdownTimeout: 5 * time.Second,
 		},
@@ -193,17 +197,17 @@ type govimClient struct {
 func (c *govimClient) RoundTrip(
 	payload []byte,
 ) ([]byte, error) {
-	if len(payload) != len(c.request.Payload)-rpc.MethodIDSize {
+	if len(payload) != len(c.request.Payload)-rpc.IdentifierSize {
 		return nil, errors.New("invalid payload size")
 	}
 
 	c.requestID++
 	c.request.Header.RequestID = c.requestID
 
-	_, err := rpc.EncodeCallInto(
+	err := rpc.EncodeInto(
 		c.request.Payload,
 		rpc.Call{
-			Method:  c.method,
+			ID:      c.method,
 			Payload: payload,
 		},
 	)
@@ -236,7 +240,11 @@ func (c *govimClient) RoundTrip(
 	}
 
 	if !response.IsSuccess() {
-		return nil, errors.New("RPC request failed")
+		return nil, fmt.Errorf(
+			"RPC request failed: status=%d, payload=%q",
+			response.Status,
+			response.Payload,
+		)
 	}
 
 	return response.Payload, nil

@@ -79,7 +79,7 @@ func (r *Router) Handle(
 	ctx context.Context,
 	data []byte,
 ) ([]byte, error) {
-	call, err := DecodeCall(data)
+	call, err := Decode[MethodID](data)
 	if err != nil {
 		return nil, fmt.Errorf(
 			"decode call: %w",
@@ -89,7 +89,7 @@ func (r *Router) Handle(
 
 	return r.Dispatch(
 		ctx,
-		call.Method,
+		call.ID,
 		call.Payload,
 	)
 }

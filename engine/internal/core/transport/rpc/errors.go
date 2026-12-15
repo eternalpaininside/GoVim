@@ -17,20 +17,23 @@ var (
 	ErrInvalidMethod = errors.New(
 		"invalid method",
 	)
-
 	ErrInvalidHandler = errors.New(
 		"invalid handler",
 	)
 
-	ErrInvalidCall = errors.New(
-		"invalid rpc call",
-	)
 	ErrBufferTooSmall = errors.New(
 		"buffer too small",
 	)
 
 	ErrInvalidResponse = errors.New(
 		"invalid call response",
+	)
+
+	ErrInvalidEnvelope = errors.New(
+		"invalid envelope",
+	)
+	ErrInvalidIdentifier = errors.New(
+		"invalid identifier",
 	)
 )
 
@@ -41,10 +44,9 @@ func StatusFromError(
 	case err == nil:
 		return StatusOK
 
-	case errors.Is(err, ErrInvalidCall),
-		errors.Is(err, ErrInvalidMethod):
+	case errors.Is(err, ErrInvalidEnvelope),
+		errors.Is(err, ErrInvalidIdentifier):
 		return StatusInvalidRequest
-
 	case errors.Is(err, ErrMethodNotFound):
 		return StatusMethodNotFound
 

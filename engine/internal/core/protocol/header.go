@@ -37,6 +37,10 @@ func (h Header) Validate() error {
 	if !h.Type.Valid() {
 		return ErrInvalidMessageType
 	}
+	if h.Type == TypeCancel &&
+		h.Length != 0 {
+		return ErrUnexpectedPayload
+	}
 
 	if h.Flags != FlagNone {
 		return ErrUnsupportedFlags
@@ -45,5 +49,6 @@ func (h Header) Validate() error {
 	if h.Length > MaxPayloadSize {
 		return ErrPayloadTooLarge
 	}
+
 	return nil
 }
