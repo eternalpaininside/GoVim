@@ -12,6 +12,9 @@ var (
 	ErrInvalidMessageType = errors.New(
 		"protocol: invalid message type",
 	)
+	ErrUnexpectedPayload = errors.New(
+		"protocol: unexpected payload",
+	)
 	ErrUnsupportedFlags = errors.New(
 		"protocol: unsupported flags",
 	)

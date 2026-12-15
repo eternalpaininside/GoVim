@@ -8,7 +8,24 @@ import (
 	admission "github.com/eternalpaininside/GoVim/engine/internal/core/transport/admission"
 )
 
-type Handler func(ctx context.Context) error
+type Handler interface {
+	Handle(
+		ctx context.Context,
+		payload []byte,
+	) ([]byte, error)
+}
+
+type HandleFunc func(
+	ctx context.Context,
+	payload []byte,
+) ([]byte, error)
+
+func (f HandleFunc) Handle(
+	ctx context.Context,
+	payload []byte,
+) ([]byte, error) {
+	return f(ctx, payload)
+}
 
 type Manager struct {
 	config   RequestConfig
@@ -39,21 +56,49 @@ func NewManager(
 }
 
 func (m *Manager) Execute(
+	req *Request,
+	payload []byte,
+	handler Handler,
+) ([]byte, error) {
+	if req == nil {
+		return nil, ErrInvalidRequestState
+	}
+
+	registered, ok := m.registry.Get(
+		req.ID(),
+	)
+	if !ok || registered != req {
+		return nil, ErrInvalidRequestState
+	}
+
+	if !req.CompareAndTransition(
+		StateQueued,
+		StateRunning,
+	) {
+		return nil, ErrInvalidRequestState
+	}
+
+	return m.execute(
+		req,
+		payload,
+		handler,
+	)
+}
+
+func (m *Manager) Admit(
 	ctx context.Context,
 	id ID,
-	handler Handler,
-) error {
+) (*Request, error) {
 	m.metrics.OnReceived()
 
-	req := NewRequest(
+	request := NewRequest(
 		ctx,
 		id,
 		m.config.DefaultTimeout,
 	)
-	defer req.Cancel()
 
-	if !m.registry.Register(req) {
-		req.TryTransition(StateRejected)
+	if !m.registry.Register(request) {
+		request.TryTransition(StateRejected)
 
 		m.metrics.OnDuplicate()
 		m.metrics.OnFinished(
@@ -62,18 +107,67 @@ func (m *Manager) Execute(
 			false,
 		)
 
-		return ErrDuplicateRequest
+		request.Cancel()
+
+		return nil, ErrDuplicateRequest
 	}
-	defer m.registry.Remove(req)
 
-	if err := m.admit(req); err != nil {
-		m.finish(req, time.Time{})
+	if err := m.admit(
+		request,
+	); err != nil {
+		m.finish(
+			request,
+			time.Time{},
+		)
+		m.registry.Remove(
+			request,
+		)
+		request.Cancel()
 
-		return err
+		return nil, err
 	}
-	defer m.limiter.Release()
 
-	return m.execute(req, handler)
+	if !request.TryTransition(
+		StateQueued,
+	) {
+		m.finish(
+			request,
+			time.Time{},
+		)
+		m.registry.Remove(request)
+		m.limiter.Release()
+		request.Cancel()
+
+		return nil, ErrInvalidRequestState
+	}
+
+	return request, nil
+}
+
+func (m *Manager) Discard(
+	req *Request,
+) bool {
+	if req == nil {
+		return false
+	}
+
+	if registered, ok := m.registry.Get(
+		req.ID(),
+	); !ok || registered != req {
+		return false
+	}
+
+	if !req.CompareAndTransition(
+		StateQueued,
+		StateCancelled,
+	) {
+		return false
+	}
+
+	m.finish(req, time.Time{})
+	m.Release(req)
+
+	return true
 }
 
 func (m *Manager) admit(
@@ -98,8 +192,9 @@ func (m *Manager) admit(
 
 func (m *Manager) execute(
 	req *Request,
+	payload []byte,
 	handler Handler,
-) error {
+) ([]byte, error) {
 	var startedAt time.Time
 
 	defer func() {
@@ -112,29 +207,25 @@ func (m *Manager) execute(
 		state, _ := req.CancellationState()
 		req.TryTransition(state)
 
-		return err
-	}
-
-	if !req.TryTransition(StateRunning) {
-		return ErrInvalidRequestState
+		return nil, err
 	}
 
 	startedAt = time.Now()
 	m.metrics.OnStarted()
 
-	err := handler(ctx)
+	response, err := handler.Handle(ctx, payload)
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		state, _ := req.CancellationState()
 		req.TryTransition(state)
 
-		return ctxErr
+		return nil, ctxErr
 	}
 
 	if err != nil {
 		req.TryTransition(StateFailed)
 
-		return fmt.Errorf(
+		return nil, fmt.Errorf(
 			"handler failed: %w",
 			err,
 		)
@@ -142,7 +233,7 @@ func (m *Manager) execute(
 
 	req.TryTransition(StateCompleted)
 
-	return nil
+	return response, nil
 }
 
 func (m *Manager) finish(
@@ -182,6 +273,23 @@ func (m *Manager) CancelConnection(
 	m.registry.CancelConnection(
 		connectionID,
 	)
+}
+
+// Release releases an admitted request and its resources.
+// Must be called by the request owner after Execute returns
+// and all response processing is complete.
+func (m *Manager) Release(
+	req *Request,
+) {
+	if req == nil ||
+		!req.IsTerminal() {
+		return
+	}
+
+	if m.registry.Remove(req) {
+		req.Cancel()
+		m.limiter.Release()
+	}
 }
 
 func (m *Manager) Active() int64 {

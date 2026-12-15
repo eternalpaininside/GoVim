@@ -20,8 +20,9 @@ func TestConnection_ReadWrite(t *testing.T) {
 	var metrics Metrics
 
 	cfg := Config{
-		ReadTimeout:  time.Second,
-		WriteTimeout: time.Second,
+		ReadTimeout:           time.Second,
+		WriteTimeout:          time.Second,
+		OutBoundQueueCapacity: 64,
 	}
 
 	sender := NewConnection(1, left, cfg, &metrics)
@@ -39,7 +40,7 @@ func TestConnection_ReadWrite(t *testing.T) {
 	writeErr := make(chan error, 1)
 
 	go func() {
-		writeErr <- sender.Write(message)
+		writeErr <- sender.write(message)
 	}()
 
 	received, err := receiver.Read()
@@ -77,7 +78,9 @@ func TestConnection_ConcurrentClose(t *testing.T) {
 	defer left.Close()
 	defer right.Close()
 
-	conn := NewConnection(1, left, Config{}, nil)
+	conn := NewConnection(1, left, Config{
+		OutBoundQueueCapacity: 64,
+	}, nil)
 
 	var wg sync.WaitGroup
 
@@ -101,7 +104,7 @@ func TestConnection_ConcurrentClose(t *testing.T) {
 		t.Fatalf("unexpected read error: %v", err)
 	}
 
-	if err := conn.Write(nil); !errors.Is(
+	if err := conn.write(nil); !errors.Is(
 		err, ErrConnectionClosed,
 	) {
 		t.Fatalf("unexpected write error: %v", err)
@@ -115,7 +118,9 @@ func TestConnection_ReadEOF(t *testing.T) {
 
 	var metrics Metrics
 
-	conn := NewConnection(1, left, Config{}, &metrics)
+	conn := NewConnection(1, left, Config{
+		OutBoundQueueCapacity: 64,
+	}, &metrics)
 
 	right.Close()
 
@@ -143,6 +148,7 @@ func TestConnection_ReadTimeout(t *testing.T) {
 
 	cfg := Config{
 		ReadTimeout: 20 * time.Millisecond,
+		OutBoundQueueCapacity: 64,
 	}
 
 	conn := NewConnection(1, left, cfg, &metrics)
@@ -173,6 +179,7 @@ func TestConnection_WriteTimeout(t *testing.T) {
 
 	cfg := Config{
 		WriteTimeout: 20 * time.Millisecond,
+		OutBoundQueueCapacity: 64,
 	}
 
 	conn := NewConnection(1, left, cfg, &metrics)
@@ -186,7 +193,7 @@ func TestConnection_WriteTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = conn.Write(message)
+	err = conn.write(message)
 
 	var netErr net.Error
 
@@ -217,15 +224,17 @@ func TestConnection_InvalidMessage(t *testing.T) {
 
 	var metrics Metrics
 
-	conn := NewConnection(1, left, Config{}, &metrics)
+	conn := NewConnection(1, left, Config{
+		OutBoundQueueCapacity: 64,
+	}, &metrics)
 
-	if err := conn.Write(nil); !errors.Is(
+	if err := conn.write(nil); !errors.Is(
 		err, protocol.ErrNilMessage,
 	) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if err := conn.Write(&protocol.Message{}); err == nil {
+	if err := conn.write(&protocol.Message{}); err == nil {
 		t.Fatal("expected validation error")
 	}
 

@@ -1,2 +1,6 @@
 .DS_Store
 GoVim-Post-v1.0-Roadmap.md 
+./engine/benchmakrs/
+/engine/benchmakrs/*.out
+/engine/benchmakrs/*.test
+/engine/benchmakrs/echo-server

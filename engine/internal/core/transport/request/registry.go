@@ -10,12 +10,18 @@ type Registry struct {
 	mtx sync.RWMutex
 
 	conns         connections
+	pool          sync.Pool
 	requestsCount int
 }
 
 func NewRegistry() *Registry {
 	return &Registry{
 		conns: make(connections),
+		pool: sync.Pool{
+			New: func() any {
+				return make(requests)
+			},
+		},
 	}
 }
 
@@ -29,7 +35,7 @@ func (r *Registry) Register(
 
 	reqs, ok := r.conns[id.ConnectionID]
 	if !ok {
-		reqs = make(requests)
+		reqs = r.pool.Get().(requests)
 		r.conns[id.ConnectionID] = reqs
 	}
 
@@ -73,6 +79,7 @@ func (r *Registry) Remove(
 	delete(reqs, id.RequestID)
 	if len(reqs) == 0 {
 		delete(r.conns, id.ConnectionID)
+		r.pool.Put(reqs)
 	}
 	r.requestsCount--
 
@@ -138,5 +145,5 @@ func (r *Registry) CancelConnection(
 		if !req.IsTerminal() {
 			req.Cancel()
 		}
-	} 
+	}
 }
