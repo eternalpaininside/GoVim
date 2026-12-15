@@ -133,10 +133,14 @@ type govimServer struct {
 	payloadSize int
 }
 
-func (s *govimServer) Dial() (Client, error) {
+func dialGoVim(
+	socketPath string,
+	method rpc.MethodID,
+	payloadSize int,
+) (Client, error) {
 	conn, err := net.DialTimeout(
 		"unix",
-		s.server.SocketPath(),
+		socketPath,
 		time.Second,
 	)
 	if err != nil {
@@ -145,7 +149,7 @@ func (s *govimServer) Dial() (Client, error) {
 
 	payload := make(
 		[]byte,
-		rpc.MethodIDSize+s.payloadSize,
+		rpc.MethodIDSize+payloadSize,
 	)
 
 	message, err := protocol.NewMessage(
@@ -162,9 +166,17 @@ func (s *govimServer) Dial() (Client, error) {
 		conn:    conn,
 		reader:  protocol.NewReader(conn),
 		writer:  protocol.NewWriter(conn),
-		method:  s.method,
+		method:  method,
 		request: message,
 	}, nil
+}
+
+func (s *govimServer) Dial() (Client, error) {
+	return dialGoVim(
+		s.server.SocketPath(),
+		s.method,
+		s.payloadSize,
+	)
 }
 
 func (s *govimServer) Close() error {

@@ -1,0 +1,30 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/eternalpaininside/GoVim/engine/benchmarks
+cpu: Apple M4
+BenchmarkGoVimProcess/ServerCPU=1/Clients=1           	  404721	      8326 ns/op	  15.37 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=1           	  430891	      8164 ns/op	  15.68 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=1           	  442620	      8046 ns/op	  15.91 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=1-3         	  501590	      7780 ns/op	  16.45 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=1-3         	  488736	      7907 ns/op	  16.19 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=1-3         	  461103	      7912 ns/op	  16.18 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=32          	 1695664	      2105 ns/op	  60.80 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=32          	 1717459	      2095 ns/op	  61.09 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=32          	 1733917	      2089 ns/op	  61.27 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=32-3        	 1740306	      2073 ns/op	  61.76 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=32-3        	 1755722	      2076 ns/op	  61.67 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=1/Clients=32-3        	 1726022	      2087 ns/op	  61.34 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=1           	  333663	     10767 ns/op	  11.89 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=1           	  330439	     10736 ns/op	  11.92 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=1           	  331701	     10679 ns/op	  11.99 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=1-3         	  329367	     10759 ns/op	  11.90 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=1-3         	  334605	     10700 ns/op	  11.96 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=1-3         	  331714	     10698 ns/op	  11.96 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=32          	 2440652	      1519 ns/op	  84.29 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=32          	 2290136	      1634 ns/op	  78.35 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=32          	 2202061	      1682 ns/op	  76.10 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=32-3        	 1740148	      2098 ns/op	  61.00 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=32-3        	 1637884	      2344 ns/op	  54.61 MB/s	       0 B/op	       0 allocs/op
+BenchmarkGoVimProcess/ServerCPU=3/Clients=32-3        	 1698672	      2111 ns/op	  60.63 MB/s	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/eternalpaininside/GoVim/engine/benchmarks	113.157s

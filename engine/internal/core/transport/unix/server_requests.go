@@ -49,13 +49,11 @@ func (s *UnixServer) serveConnection(
 	defer func() {
 		cancel()
 		s.requestManager.CancelConnection(conn.ID())
-
 		conn.Close()
-
-		wg.Wait()
 		conn.waitWriter()
-
+		wg.Wait()
 		s.removeConnection(conn)
+
 		logger.Info("serve connection complete")
 	}()
 
