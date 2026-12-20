@@ -20,6 +20,13 @@ map("n", "<leader>E", function()
 	})
 end, { desc = "Fullscreen explorer" })
 
+vim.keymap.set("n", "<leader>ut", function()
+	local config = require("tokyonight.config")
+	config.options.transparent = not config.options.transparent
+
+	vim.cmd.colorscheme(vim.g.colors_name)
+end, { desc = "Toggle transparency" })
+
 map("n", "<leader>fo", vim.lsp.buf.format,
 	{ desc = "LSP format" })
 

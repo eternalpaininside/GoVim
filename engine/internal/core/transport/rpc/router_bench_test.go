@@ -14,7 +14,6 @@ func BenchmarkRouter_Resolve(b *testing.B) {
 			return nil, nil
 		},
 	)
-
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -36,7 +35,6 @@ func BenchmarkRouter_Dispatch(b *testing.B) {
 			return payload, nil
 		},
 	)
-
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -44,7 +42,13 @@ func BenchmarkRouter_Dispatch(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		router.Dispatch(ctx, method, nil)
+		if _, err := router.Dispatch(
+			ctx,
+			method,
+			nil,
+		); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
@@ -58,7 +62,6 @@ func BenchmarkRouter_ParallelDispatch(b *testing.B) {
 			return payload, nil
 		},
 	)
-
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -68,7 +71,13 @@ func BenchmarkRouter_ParallelDispatch(b *testing.B) {
 
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			router.Dispatch(ctx, method, nil)
+			if _, err := router.Dispatch(
+				ctx,
+				method,
+				nil,
+			); err != nil {
+				b.Fatal(err)
+			}
 		}
 	})
 }

@@ -109,10 +109,12 @@ func (c *Connection) Read() (*protocol.Message, error) {
 			c.metrics.OnReadError()
 		}
 
-		c.Close()
-		return nil, fmt.Errorf(
-			"read message: %w",
-			err,
+		return nil, errors.Join(
+			fmt.Errorf(
+				"read message: %w",
+				err,
+			),
+			c.Close(),
 		)
 	}
 
@@ -208,10 +210,12 @@ func (c *Connection) write(
 			c.metrics.OnWriteError()
 		}
 
-		c.Close()
-		return fmt.Errorf(
-			"write message: %w",
-			err,
+		return errors.Join(
+			fmt.Errorf(
+				"write message: %w",
+				err,
+			),
+			c.Close(),
 		)
 	}
 

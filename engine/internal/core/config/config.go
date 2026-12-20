@@ -14,7 +14,7 @@ type Config struct {
 func NewConfig() (*Config, error) {
 	var cfg Config
 	if err := envconfig.Process(
-		"GOVIM", 
+		"GOVIM",
 		&cfg,
 	); err != nil {
 		return nil, fmt.Errorf(

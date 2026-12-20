@@ -145,9 +145,9 @@ func TestUnixServer_RequestLimit(t *testing.T) {
 
 	assertResponseStatus(t, conn3, 4, rpc.StatusOK)
 
-	conn1.Close()
-	conn2.Close()
-	conn3.Close()
+	_ = conn1.Close()
+	_ = conn2.Close()
+	_ = conn3.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0
@@ -207,7 +207,7 @@ func TestUnixServer_RequestTimeout(t *testing.T) {
 
 	assertResponseStatus(t, conn, 2, rpc.StatusOK)
 
-	conn.Close()
+	_ = conn.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0
@@ -329,7 +329,9 @@ func TestUnixServer_Multiplexing(t *testing.T) {
 	)
 
 	conn := dialTestServer(t, server)
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -396,7 +398,7 @@ func TestUnixServer_Multiplexing(t *testing.T) {
 		received[id] = true
 	}
 
-	conn.Close()
+	_ = conn.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0
@@ -439,7 +441,9 @@ func TestUnixServer_OutOfOrderResponses(t *testing.T) {
 	)
 
 	conn := dialTestServer(t, server)
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -461,7 +465,7 @@ func TestUnixServer_OutOfOrderResponses(t *testing.T) {
 
 	assertResponseStatus(t, conn, 1, rpc.StatusOK)
 
-	conn.Close()
+	_ = conn.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0
@@ -497,7 +501,9 @@ func TestUnixServer_MultiplexingOverload(t *testing.T) {
 	)
 
 	conn := dialTestServer(t, server)
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -556,7 +562,7 @@ func TestUnixServer_MultiplexingOverload(t *testing.T) {
 		received[id] = true
 	}
 
-	conn.Close()
+	_ = conn.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0
@@ -599,7 +605,9 @@ func TestUnixServer_DisconnectCancellation(t *testing.T) {
 	)
 
 	conn := dialTestServer(t, server)
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -687,7 +695,9 @@ func TestUnixServer_CancelRequest(t *testing.T) {
 	)
 
 	conn := dialTestServer(t, server)
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	if err := conn.SetDeadline(
 		time.Now().Add(5 * time.Second),
@@ -743,7 +753,7 @@ func TestUnixServer_CancelRequest(t *testing.T) {
 
 	assertResponseStatus(t, conn, 3, rpc.StatusOK)
 
-	conn.Close()
+	_ = conn.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0

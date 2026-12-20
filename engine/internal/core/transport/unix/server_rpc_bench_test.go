@@ -89,7 +89,7 @@ func benchmarkRPCRoundTrip(
 		connections[i] = conn
 
 		b.Cleanup(func() {
-			conn.Close()
+			_ = conn.Close()
 		})
 	}
 
@@ -186,7 +186,7 @@ func startRPCBenchmarkServer(
 	}
 
 	b.Cleanup(func() {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 	})
 
 	logger := &core_logger.Logger{

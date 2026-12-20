@@ -39,7 +39,9 @@ func runRoundTrip(
 		b.Fatal(err)
 	}
 
-	defer server.Close()
+	defer func() {
+		_ = server.Close()
+	}()
 
 	payload := make([]byte, config.PayloadSize)
 

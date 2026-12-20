@@ -61,5 +61,3 @@ func BenchmarkPeakGauge_Observe(b *testing.B) {
 		}
 	})
 }
-
-

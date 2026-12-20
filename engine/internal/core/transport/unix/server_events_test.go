@@ -28,7 +28,9 @@ func TestUnixServer_SendEvent(t *testing.T) {
 	)
 
 	conn := dialTestServer(t, server)
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 1
@@ -131,7 +133,9 @@ func TestUnixServer_Broadcast(t *testing.T) {
 
 	for range clientsCount {
 		conn := dialTestServer(t, server)
-		defer conn.Close()
+		defer func() {
+			_ = conn.Close()
+		}()
 
 		readers = append(readers, func() (*core_protocol.Message, error) {
 			return core_protocol.ReadMessage(conn)
@@ -228,7 +232,9 @@ func TestUnixServer_ConcurrentResponsesAndEvents(t *testing.T) {
 	)
 
 	conn := dialTestServer(t, server)
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	ctx, cancel := context.WithTimeout(
 		context.Background(),
@@ -387,7 +393,9 @@ func TestUnixServer_ShutdownDuringBroadcast(t *testing.T) {
 	)
 
 	conn := dialTestServer(t, server)
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 1

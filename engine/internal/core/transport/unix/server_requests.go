@@ -27,6 +27,11 @@ func (s *UnixServer) serveConnection(
 
 	go func() {
 		if err := conn.writeLoop(); err != nil {
+			err = errors.Join(
+				err,
+				conn.Close(),
+			)
+
 			if errors.Is(err, net.ErrClosed) ||
 				errors.Is(err, ErrConnectionClosed) {
 				logger.Debug(
@@ -40,7 +45,6 @@ func (s *UnixServer) serveConnection(
 				)
 			}
 
-			conn.Close()
 		}
 	}()
 
@@ -49,7 +53,13 @@ func (s *UnixServer) serveConnection(
 	defer func() {
 		cancel()
 		s.requestManager.CancelConnection(conn.ID())
-		conn.Close()
+		if err := conn.Close(); err != nil {
+			logger.Warn(
+				"connection close error in cleanup func",
+				zap.Error(err),
+			)
+		}
+
 		conn.waitWriter()
 		wg.Wait()
 		s.removeConnection(conn)
@@ -163,6 +173,10 @@ func (s *UnixServer) handleRequest(
 		req,
 		message,
 	); err != nil {
+		err = errors.Join(
+			err,
+			conn.Close(),
+		)
 		logger.Error(
 			"response write error",
 			zap.Uint32(
@@ -171,8 +185,6 @@ func (s *UnixServer) handleRequest(
 			),
 			zap.Error(err),
 		)
-
-		conn.Close()
 	}
 }
 
@@ -328,7 +340,15 @@ func (s *UnixServer) logRequestError(
 func (s *UnixServer) removeConnection(
 	conn *Connection,
 ) {
-	conn.Close()
+	logger := s.logger.With(
+		zap.Uint64("connection_id", conn.ID()),
+	)
+	if err := conn.Close(); err != nil {
+		logger.Warn(
+			"in remove connection close conncection was failed",
+			zap.Error(err),
+		)
+	}
 
 	s.mtx.Lock()
 	defer s.mtx.Unlock()
@@ -336,7 +356,7 @@ func (s *UnixServer) removeConnection(
 	delete(s.conns, conn.ID())
 	s.metrics.OnConnectionClosed()
 
-	s.logger.Debug(
+	logger.Debug(
 		"remove connection",
 		zap.Uint64("connection_id", conn.ID()),
 	)

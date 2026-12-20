@@ -2,16 +2,10 @@ package benchmarks
 
 import (
 	"bytes"
-	"context"
-	"crypto/tls"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
-
-	"golang.org/x/net/http2"
-	"golang.org/x/net/http2/h2c"
 )
 
 type HTTPTransport struct {
@@ -67,23 +61,38 @@ func httpEcho(
 	_, _ = w.Write(payload)
 }
 
-func (t *HTTPTransport) Start(
-	config Config,
-) (Server, error) {
-	var handler http.Handler = http.HandlerFunc(
-		httpEcho,
-	)
+func httpProtocols(mode string) (*http.Protocols, error) {
+	protocols := new(http.Protocols)
 
-	if t.mode == "http2" {
-		handler = h2c.NewHandler(
-			handler,
-			&http2.Server{},
+	switch mode {
+	case "http1", "https":
+		protocols.SetHTTP1(true)
+
+	case "http2":
+		protocols.SetUnencryptedHTTP2(true)
+
+	default:
+		return nil, errors.New(
+			"unsupported HTTP mode",
 		)
 	}
 
+	return protocols, nil
+}
+
+func (t *HTTPTransport) Start(
+	config Config,
+) (Server, error) {
+	protocols, err := httpProtocols(t.mode)
+	if err != nil {
+		return nil, err
+	}
+
 	server := httptest.NewUnstartedServer(
-		handler,
+		http.HandlerFunc(httpEcho),
 	)
+
+	server.Config.Protocols = protocols
 
 	if t.mode == "https" {
 		server.EnableHTTP2 = false
@@ -106,61 +115,26 @@ type httpBenchmarkServer struct {
 }
 
 func (s *httpBenchmarkServer) Dial() (Client, error) {
-	var (
-		transport http.RoundTripper
-		closeIdle func()
-	)
+	protocols, err := httpProtocols(s.mode)
+	if err != nil {
+		return nil, err
+	}
 
-	switch s.mode {
-	case "http1", "https":
-		tr := &http.Transport{
-			MaxIdleConns:        1,
-			MaxIdleConnsPerHost: 1,
-			MaxConnsPerHost:     1,
+	transport := &http.Transport{
+		Protocols: protocols,
 
-			ForceAttemptHTTP2:  false,
-			DisableCompression: true,
-		}
+		MaxIdleConns:        1,
+		MaxIdleConnsPerHost: 1,
+		MaxConnsPerHost:     1,
 
-		if s.mode == "https" {
-			base := s.server.Client().
-				Transport.(*http.Transport)
+		DisableCompression: true,
+	}
 
-			tr.TLSClientConfig =
-				base.TLSClientConfig.Clone()
-		}
+	if s.mode == "https" {
+		base := s.server.Client().
+			Transport.(*http.Transport)
 
-		transport = tr
-		closeIdle = tr.CloseIdleConnections
-
-	case "http2":
-		tr := &http2.Transport{
-			AllowHTTP:          true,
-			DisableCompression: true,
-
-			DialTLSContext: func(
-				ctx context.Context,
-				network string,
-				address string,
-				_ *tls.Config,
-			) (net.Conn, error) {
-				dialer := net.Dialer{}
-
-				return dialer.DialContext(
-					ctx,
-					network,
-					address,
-				)
-			},
-		}
-
-		transport = tr
-		closeIdle = tr.CloseIdleConnections
-
-	default:
-		return nil, errors.New(
-			"unsupported HTTP mode",
-		)
+		transport.TLSClientConfig = base.TLSClientConfig.Clone()
 	}
 
 	return &httpBenchmarkClient{
@@ -168,7 +142,7 @@ func (s *httpBenchmarkServer) Dial() (Client, error) {
 			Transport: transport,
 		},
 		url:       s.server.URL,
-		closeIdle: closeIdle,
+		closeIdle: transport.CloseIdleConnections,
 		response:  make([]byte, s.payloadSize),
 		mode:      s.mode,
 	}, nil
@@ -209,7 +183,9 @@ func (c *httpBenchmarkClient) RoundTrip(
 		return nil, err
 	}
 
-	defer response.Body.Close()
+	defer func() {
+		_ = response.Body.Close()
+	}()
 
 	if response.StatusCode != http.StatusOK {
 		return nil, errors.New(

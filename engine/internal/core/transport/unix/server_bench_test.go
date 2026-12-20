@@ -23,7 +23,7 @@ func startBenchmarkServer(b *testing.B) *UnixServer {
 	}
 
 	b.Cleanup(func() {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 	})
 
 	logger := &core_logger.Logger{
@@ -124,7 +124,9 @@ func BenchmarkUnixServer_RoundTrip(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			defer conn.Close()
+			defer func() {
+				_ = conn.Close()
+			}()
 
 			message, err := protocol.NewMessage(
 				protocol.TypeRequest,
@@ -180,7 +182,9 @@ func BenchmarkUnixServer_ParallelRoundTrip(b *testing.B) {
 					b.Error(err)
 					return
 				}
-				defer conn.Close()
+				defer func() {
+					_ = conn.Close()
+				}()
 
 				for pb.Next() {
 					if err := benchmarkRoundTrip(conn, message); err != nil {

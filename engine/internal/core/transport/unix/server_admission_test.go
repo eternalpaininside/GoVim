@@ -51,7 +51,7 @@ func TestUnixServer_ConcurrentConnections(t *testing.T) {
 
 	for conn := range connections {
 		t.Cleanup(func() {
-			conn.Close()
+			_ = conn.Close()
 		})
 	}
 
@@ -102,8 +102,10 @@ func TestUnixServer_RegisterAfterClose(t *testing.T) {
 	}
 
 	rawConn, peer := net.Pipe()
-	defer rawConn.Close()
-	defer peer.Close()
+	defer func() {
+		_ = rawConn.Close()
+		_ = peer.Close()
+	}()
 
 	if err := peer.SetReadDeadline(
 		time.Now().Add(time.Second),

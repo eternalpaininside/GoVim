@@ -1,6 +1,22 @@
+# macOS
 .DS_Store
-GoVim-Post-v1.0-Roadmap.md 
-./engine/benchmakrs/
-/engine/benchmakrs/*.out
-/engine/benchmakrs/*.test
-/engine/benchmakrs/echo-server
+
+# Local documentation
+/GoVim-Post-v1.0-Roadmap.md
+
+# Go artifacts
+*.test
+*.prof
+*.pprof
+
+# Benchmark artifacts
+/engine/benchmarks/**/*.out
+/engine/benchmarks/echo-server
+
+# Build artifacts
+/bin/
+/dist/
+
+# Coverage
+coverage.out
+coverage.html

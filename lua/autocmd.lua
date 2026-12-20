@@ -100,22 +100,61 @@ vim.api.nvim_create_autocmd("CursorHold", {
 })
 
 -- Autosave
-local function autosave()
-	if vim.bo.modified
-		and vim.bo.buftype == ""
-		and vim.bo.modifiable
-		and vim.api.nvim_buf_get_name(0) ~= ""
-	then
-		vim.cmd("silent update")
-	end
+
+local autosave_group = vim.api.nvim_create_augroup(
+    "AutoSave",
+    { clear = true }
+)
+
+local function autosave(event)
+    if vim.g.test_autosave_disabled then
+        return
+    end
+
+    local buf = event.buf
+
+    vim.schedule(function()
+        if vim.g.test_autosave_disabled then
+            return
+        end
+
+        if not vim.api.nvim_buf_is_valid(buf)
+            or not vim.api.nvim_buf_is_loaded(buf)
+        then
+            return
+        end
+
+        local bo = vim.bo[buf]
+
+        if not bo.modified
+            or not bo.modifiable
+            or bo.readonly
+            or bo.buftype ~= ""
+            or vim.api.nvim_buf_get_name(buf) == ""
+        then
+            return
+        end
+
+        if vim.api.nvim_buf_line_count(buf) == 1
+            and vim.api.nvim_buf_get_lines(
+                buf, 0, 1, false
+            )[1] == ""
+        then
+            return
+        end
+
+        vim.api.nvim_buf_call(buf, function()
+            vim.cmd("silent update")
+        end)
+    end)
 end
 
 vim.api.nvim_create_autocmd({
-	"InsertLeave",
-	"BufLeave",
-	"FocusLost",
+    "InsertLeave",
+    "FocusLost",
 }, {
-	callback = autosave,
+    group = autosave_group,
+    callback = autosave,
 })
 vim.api.nvim_set_hl(0, "UfoFoldedEllipsis", {
 	fg = "#7aa2f7",

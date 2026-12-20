@@ -105,7 +105,7 @@ func (l *Logger) With(
 ) *Logger {
 	return &Logger{
 		Logger: l.Logger.With(fields...),
-		file: l.file,
+		file:   l.file,
 	}
 }
 

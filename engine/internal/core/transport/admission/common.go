@@ -3,8 +3,8 @@ package core_transport_admission
 type AdmissionController interface {
 	// TryAcquire try to take one active
 	// connections.
-	// 
-	// It'll return true if active connections 
+	//
+	// It'll return true if active connections
 	// count less than limit,
 	// and false if active connections count more or equal
 	// to limit of number connections
@@ -18,7 +18,7 @@ type AdmissionController interface {
 	// active connections in controller
 	Active() int64
 
-	// Limit return the max number of 
+	// Limit return the max number of
 	// active connections which controller may
 	// hold
 	Limit() int64

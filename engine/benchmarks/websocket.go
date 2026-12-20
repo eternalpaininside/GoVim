@@ -43,7 +43,9 @@ func (t *WebSocketTransport) Start(
 				return
 			}
 
-			defer conn.Close()
+			defer func() {
+				_ = conn.Close()
+			}()
 
 			buffer := make(
 				[]byte,

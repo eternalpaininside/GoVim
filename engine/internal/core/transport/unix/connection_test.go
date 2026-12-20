@@ -14,8 +14,10 @@ import (
 
 func TestConnection_ReadWrite(t *testing.T) {
 	left, right := net.Pipe()
-	defer left.Close()
-	defer right.Close()
+	defer func() {
+		_ = left.Close()
+		_ = right.Close()
+	}()
 
 	var metrics Metrics
 
@@ -75,8 +77,10 @@ func TestConnection_ReadWrite(t *testing.T) {
 
 func TestConnection_ConcurrentClose(t *testing.T) {
 	left, right := net.Pipe()
-	defer left.Close()
-	defer right.Close()
+	defer func() {
+		_ = left.Close()
+		_ = right.Close()
+	}()
 
 	conn := NewConnection(1, left, Config{
 		OutBoundQueueCapacity: 64,
@@ -113,8 +117,10 @@ func TestConnection_ConcurrentClose(t *testing.T) {
 
 func TestConnection_ReadEOF(t *testing.T) {
 	left, right := net.Pipe()
-	defer left.Close()
-	defer right.Close()
+	defer func() {
+		_ = left.Close()
+		_ = right.Close()
+	}()
 
 	var metrics Metrics
 
@@ -122,7 +128,7 @@ func TestConnection_ReadEOF(t *testing.T) {
 		OutBoundQueueCapacity: 64,
 	}, &metrics)
 
-	right.Close()
+	_ = right.Close()
 
 	_, err := conn.Read()
 
@@ -141,13 +147,15 @@ func TestConnection_ReadEOF(t *testing.T) {
 
 func TestConnection_ReadTimeout(t *testing.T) {
 	left, right := net.Pipe()
-	defer left.Close()
-	defer right.Close()
+	defer func() {
+		_ = left.Close()
+		_ = right.Close()
+	}()
 
 	var metrics Metrics
 
 	cfg := Config{
-		ReadTimeout: 20 * time.Millisecond,
+		ReadTimeout:           20 * time.Millisecond,
 		OutBoundQueueCapacity: 64,
 	}
 
@@ -172,13 +180,15 @@ func TestConnection_ReadTimeout(t *testing.T) {
 
 func TestConnection_WriteTimeout(t *testing.T) {
 	left, right := net.Pipe()
-	defer left.Close()
-	defer right.Close()
+	defer func() {
+		_ = left.Close()
+		_ = right.Close()
+	}()
 
 	var metrics Metrics
 
 	cfg := Config{
-		WriteTimeout: 20 * time.Millisecond,
+		WriteTimeout:          20 * time.Millisecond,
 		OutBoundQueueCapacity: 64,
 	}
 
@@ -219,8 +229,10 @@ func TestConnection_WriteTimeout(t *testing.T) {
 
 func TestConnection_InvalidMessage(t *testing.T) {
 	left, right := net.Pipe()
-	defer left.Close()
-	defer right.Close()
+	defer func() {
+		_ = left.Close()
+		_ = right.Close()
+	}()
 
 	var metrics Metrics
 

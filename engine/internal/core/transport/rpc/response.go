@@ -81,7 +81,7 @@ func ErrorResponse(
 		payload = []byte(err.Error())
 	}
 
-	return Response{ Status:  status,
+	return Response{Status: status,
 		Payload: payload,
 	}
 }

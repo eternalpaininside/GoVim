@@ -46,7 +46,9 @@ func benchmarkRawUnix(
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() {
+		_ = os.RemoveAll(dir)
+	}()
 
 	path := filepath.Join(
 		dir,
@@ -60,7 +62,9 @@ func benchmarkRawUnix(
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() {
+		_ = listener.Close()
+	}()
 
 	var serverWG sync.WaitGroup
 
@@ -91,7 +95,9 @@ func benchmarkRawUnix(
 		}
 
 		serverWG.Go(func() {
-			defer server.Close()
+			defer func() {
+				_ = server.Close()
+			}()
 
 			buffer := make([]byte, size)
 

@@ -14,7 +14,23 @@ vim.pack.add({
 	{ src = "https://github.com/folke/tokyonight.nvim" },
 })
 
-require("tokyonight").setup({})
+require("tokyonight").setup({
+	transparent = true,
+
+	styles = {
+		sidebars = "transparent",
+		floats = "dark",
+	},
+
+	on_highlights = function(hl, colors)
+		if require("tokyonight.config").options.transparent then
+			hl.NormalNC = { fg = colors.fg, bg = "NONE" }
+			hl.SnacksPickerList = { bg = "NONE" }
+			hl.SnacksPickerNormal = { bg = "NONE" }
+			hl.SnacksPickerInput = { bg = "NONE" }
+		end
+	end,
+})
 
 -- 2
 vim.pack.add({

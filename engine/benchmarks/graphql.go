@@ -190,10 +190,9 @@ type graphqlClient struct {
 func (c *graphqlClient) RoundTrip(
 	payload []byte,
 ) ([]byte, error) {
-	c.request.Variables["payload"] =
-		base64.StdEncoding.EncodeToString(
-			payload,
-		)
+	c.request.Variables["payload"] = base64.StdEncoding.EncodeToString(
+		payload,
+	)
 
 	c.buffer.Reset()
 
@@ -212,7 +211,9 @@ func (c *graphqlClient) RoundTrip(
 		return nil, err
 	}
 
-	defer response.Body.Close()
+	defer func() {
+		_ = response.Body.Close()
+	}()
 
 	if response.StatusCode != http.StatusOK {
 		return nil, errors.New(

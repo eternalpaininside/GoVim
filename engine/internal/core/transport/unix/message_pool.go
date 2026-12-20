@@ -8,6 +8,14 @@ import (
 
 const maxPooledPayloadSize = 128 * 1024
 
+// TODO: Evaluate a larger pooled payload size limit
+// under realistic workloads with variable message sizes.
+//
+// TODO: Introduce size-class-based buffer pools
+// to reduce allocation pressure and memory waste.
+//
+// Compare allocation rate, GC frequency, retained memory,
+// throughput and tail latency before and after changes.
 type messagePool struct {
 	pool sync.Pool
 }

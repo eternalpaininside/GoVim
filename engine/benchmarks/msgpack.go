@@ -21,6 +21,7 @@ func (t *MsgpackTransport) Name() string {
 }
 
 type msgpackRequest struct {
+	//nolint:unused // Required by msgpack for array encoding.
 	_msgpack struct{} `msgpack:",as_array"`
 
 	Type   uint8
@@ -30,6 +31,7 @@ type msgpackRequest struct {
 }
 
 type msgpackResponse struct {
+	//nolint:unused // Required by msgpack for array encoding.
 	_msgpack struct{} `msgpack:",as_array"`
 
 	Type   uint8
@@ -120,7 +122,9 @@ func (s *msgpackServer) acceptLoop() {
 func (s *msgpackServer) serveConnection(
 	conn net.Conn,
 ) {
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	writer := bufio.NewWriterSize(
 		conn,

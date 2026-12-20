@@ -67,7 +67,7 @@ func startTestServerWithRequestConfig(
 	}
 
 	t.Cleanup(func() {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 	})
 
 	logger := &core_logger.Logger{
@@ -149,7 +149,7 @@ func dialTestServer(
 	}
 
 	t.Cleanup(func() {
-		conn.Close()
+		_ = conn.Close()
 	})
 
 	if err := conn.SetDeadline(
@@ -272,7 +272,7 @@ func TestUnixServer_MessageExchange(t *testing.T) {
 		t.Fatalf("unexpected metrics: %+v", snapshot)
 	}
 
-	conn.Close()
+	_ = conn.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 0
@@ -330,7 +330,7 @@ func TestUnixServer_MaxConnections(t *testing.T) {
 		}
 	}
 
-	first.Close()
+	_ = first.Close()
 
 	waitFor(t, func() bool {
 		return server.ConnectionsCount() == 1

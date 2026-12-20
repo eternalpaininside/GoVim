@@ -89,7 +89,6 @@ func (s *rawServer) Dial() (Client, error) {
 		s.network,
 		s.listener.Addr().String(),
 	)
-
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +128,9 @@ func (s *rawServer) acceptLoop() {
 }
 
 func (s *rawServer) serveConnection(conn net.Conn) {
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	buffer := make([]byte, s.payloadSize)
 

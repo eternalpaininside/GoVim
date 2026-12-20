@@ -84,7 +84,7 @@ func StartServer(
 
 	server, err := createServer(dir, config)
 	if err != nil {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 		return nil, err
 	}
 

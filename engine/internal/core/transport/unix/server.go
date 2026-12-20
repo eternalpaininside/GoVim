@@ -195,7 +195,7 @@ func (s *UnixServer) Run(
 	)
 
 	stop := context.AfterFunc(ctx, func() {
-		s.Close()
+		_ = s.Close()
 	})
 	defer stop()
 
@@ -425,4 +425,17 @@ func (s *UnixServer) closeConnections() error {
 	}
 
 	return err
+}
+
+func (s *UnixServer) ConnectionIDs() []uint64 {
+	s.mtx.RLock()
+	defer s.mtx.RUnlock()
+
+	ids := make([]uint64, 0, len(s.conns))
+
+	for id := range s.conns {
+		ids = append(ids, id)
+	}
+
+	return ids
 }

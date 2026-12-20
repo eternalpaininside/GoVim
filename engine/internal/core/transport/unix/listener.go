@@ -1,6 +1,7 @@
 package core_transport_unix
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -58,10 +59,12 @@ func NewListener(
 	if err = os.Chmod(
 		path, 0o600,
 	); err != nil {
-		listener.Close()
-		return nil, fmt.Errorf(
-			"change socket mode: %w",
-			err,
+		return nil, errors.Join(
+			fmt.Errorf(
+				"change socket mode: %w",
+				err,
+			),
+			listener.Close(),
 		)
 	}
 

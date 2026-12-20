@@ -43,7 +43,9 @@ func benchmarkProtocolUnixRoundTrip(
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() {
+		_ = os.RemoveAll(dir)
+	}()
 
 	path := filepath.Join(dir, "bench.sock")
 
@@ -51,7 +53,9 @@ func benchmarkProtocolUnixRoundTrip(
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() {
+		_ = listener.Close()
+	}()
 
 	var serverWG sync.WaitGroup
 
@@ -87,7 +91,9 @@ func benchmarkProtocolUnixRoundTrip(
 		writer := protocol.NewWriter(server)
 
 		serverWG.Go(func() {
-			defer server.Close()
+			defer func() {
+				_ = server.Close()
+			}()
 
 			var message protocol.Message
 
