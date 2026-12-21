@@ -16,6 +16,7 @@ type Stage struct {
 	Tasks []executor.Task
 	Pre   func()
 	Post  func(s StageResult)
+	Wrap  func(scheduler.ExecuteFunc) scheduler.ExecuteFunc
 }
 
 func (s Stage) Validate() error {
@@ -103,17 +104,6 @@ func (p *Pipeline) Run(
 		}
 	}
 
-	sched, err := scheduler.NewScheduler(
-		p.Workers,
-		execute,
-	)
-	if err != nil {
-		return result, fmt.Errorf(
-			"create new scheduler: %w",
-			err,
-		)
-	}
-
 	start := time.Now()
 	nextStageIndex := len(stages)
 	result.Status = executor.Success
@@ -140,6 +130,22 @@ func (p *Pipeline) Run(
 
 		stageResult := StageResult{
 			Name: stage.Name,
+		}
+
+		stageExecute := execute
+		if stage.Wrap != nil {
+			stageExecute = stage.Wrap(execute)
+		}
+
+		sched, err := scheduler.NewScheduler(
+			p.Workers,
+			stageExecute,
+		)
+		if err != nil {
+			return result, fmt.Errorf(
+				"create new scheduler: %w",
+				err,
+			)
 		}
 
 		if stage.Pre != nil {

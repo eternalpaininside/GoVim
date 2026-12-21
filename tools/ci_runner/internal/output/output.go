@@ -46,6 +46,16 @@ func PrintStage(w io.Writer, s Stage) error {
 	return err
 }
 
+func PrintSeparator(w io.Writer) error {
+	if _, err := fmt.Fprintln(
+		w, "────────────────────",
+	); err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func PrintColored(
 	w io.Writer,
 	color Color,

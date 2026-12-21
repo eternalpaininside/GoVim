@@ -30,6 +30,25 @@ const (
 	NotStarted
 )
 
+func (s Status) String() string {
+	switch s {
+	case Success:
+		return "success"
+	case Failed:
+		return "failed"
+	case ExecutionError:
+		return "execution error"
+	case Cancelled:
+		return "cancelled"
+	case TimedOut:
+		return "timed out"
+	case NotStarted:
+		return "not started"
+	default:
+		return "unknown"
+	}
+}
+
 type Result struct {
 	ExitCode int
 	Duration time.Duration

@@ -5,15 +5,19 @@ GOFMT ?= gofmt
 FORCE ?= 0
 
 ENGINE_DIR := engine
+CI_RUNNER_DIR := tools/ci_runner
+
 BENCHMARKS_DIR := $(ENGINE_DIR)/benchmarks
+
 SHELL := /bin/bash
 
-GO_MODULES := $(ENGINE_DIR) $(BENCHMARKS_DIR)
+GO_MODULES := $(ENGINE_DIR) $(BENCHMARKS_DIR) $(CI_RUNNER_DIR)
 
 BIN_DIR ?= $(CURDIR)/bin
 ARTIFACTS_DIR ?= $(CURDIR)/artifacts
 
 ENGINE_BINARY := $(BIN_DIR)/govim_engine
+CI_RUNNER_BINARY := $(BIN_DIR)/ci_runner
 
 JOBS ?= 2
 
@@ -62,7 +66,7 @@ TRACE_BINARY := $(PROFILES_DIR)/$(SCENARIO)-trace.test
 .PHONY: deps deps-tidy deps-verify deps-check
 .PHONY: security
 
-.PHONY: ci
+.PHONY: build-ci-runner ci
 
 # Defines
 define FOREACH_GO_MODULES
@@ -269,11 +273,16 @@ security:
 	@$(call FOREACH_GO_MODULES,govulncheck ./...)
 
 # Continuous Integration
-ci:
-	$(MAKE) -j$(JOBS) deps-verify deps-check
-	$(MAKE) -j$(JOBS) fmt-check vet lint security
-	$(MAKE) -j$(JOBS) test-race test-coverage
-	$(MAKE) build
+build-ci-runner:
+	@mkdir -p "$(BIN_DIR)"; \
+	$(GO) -C "$(CI_RUNNER_DIR)" build \
+		-o "$(CI_RUNNER_BINARY)" ./cmd/runner;
+
+ci: build-ci-runner
+	@"$(CI_RUNNER_BINARY)" \
+		-workers $(JOBS) \
+		-root "$(CURDIR)" \
+		-artifacts "$(ARTIFACTS_DIR)/ci"
 
 # Help
 help:
