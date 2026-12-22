@@ -5,7 +5,7 @@ GOFMT ?= gofmt
 FORCE ?= 0
 
 ENGINE_DIR := engine
-CI_RUNNER_DIR := tools/ci_runner
+CI_RUNNER_DIR := tools
 
 BENCHMARKS_DIR := $(ENGINE_DIR)/benchmarks
 
@@ -81,7 +81,7 @@ define GO_MODULES_ACTION
 endef
 
 define REQUIRE_TOOL
-	@command -v "$(1)" >/dev/null 2>%1 || { \
+	@command -v "$(1)" >/dev/null 2>&1 || { \
 			echo "Error: required tool '$(1)' not found" >&2; \
 			exit 1; \
 	}
@@ -275,7 +275,7 @@ security:
 # Continuous Integration
 build-ci-runner:
 	@mkdir -p "$(BIN_DIR)"; \
-	$(GO) -C "$(CI_RUNNER_DIR)" build \
+	$(GO) -C "$(CI_RUNNER_DIR)/ci_runner" build \
 		-o "$(CI_RUNNER_BINARY)" ./cmd/runner;
 
 ci: build-ci-runner

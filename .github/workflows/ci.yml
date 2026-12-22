@@ -44,7 +44,7 @@ jobs:
           cache-dependency-path: |
             engine/go.sum
             engine/benchmarks/go.sum
-            tools/ci_runner/go.sum
+            tools/go.sum
 
       - name: Check go version
         run: go version

@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"CI_TOOLS/internal/pipeline"
+	"github.com/etenralpaininside/GoVim/tools/runner/pipeline"
 )
 
 type Report struct {

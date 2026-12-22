@@ -3,5 +3,5 @@ go 1.27.5
 use (
 	./engine
 	./engine/benchmarks
-	./tools/ci_runner
+	./tools
 )

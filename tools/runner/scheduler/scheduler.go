@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"CI_TOOLS/internal/executor"
+	"github.com/etenralpaininside/GoVim/tools/runner/executor"
 )
 
 type ExecuteFunc func(

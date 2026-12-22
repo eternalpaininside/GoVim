@@ -11,12 +11,12 @@ import (
 	"syscall"
 	"time"
 
-	"CI_TOOLS/internal/executor"
-	"CI_TOOLS/internal/logging"
-	"CI_TOOLS/internal/output"
-	"CI_TOOLS/internal/pipeline"
-	"CI_TOOLS/internal/report"
-	"CI_TOOLS/internal/scheduler"
+	"github.com/etenralpaininside/GoVim/tools/ci_runner/internal/report"
+	"github.com/etenralpaininside/GoVim/tools/runner/executor"
+	"github.com/etenralpaininside/GoVim/tools/runner/logging"
+	"github.com/etenralpaininside/GoVim/tools/runner/output"
+	"github.com/etenralpaininside/GoVim/tools/runner/pipeline"
+	"github.com/etenralpaininside/GoVim/tools/runner/scheduler"
 )
 
 func main() {

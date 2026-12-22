@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"CI_TOOLS/internal/executor"
-	"CI_TOOLS/internal/scheduler"
+	"github.com/etenralpaininside/GoVim/tools/runner/executor"
+	"github.com/etenralpaininside/GoVim/tools/runner/scheduler"
 )
 
 type LogManager struct {

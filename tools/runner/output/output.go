@@ -62,25 +62,29 @@ func PrintColored(
 	icon string,
 	message string,
 ) error {
-	if !supportsColor(w) {
-		_, err := fmt.Fprintf(
-			w,
-			"%s %s\n",
-			icon,
-			message,
-		)
-		return err
-	}
-	_, err := fmt.Fprintf(
+	_, err := fmt.Fprintln(
 		w,
-		"%s %s%s%s\n",
-		icon,
-		color,
-		message,
-		Reset,
+		formatColored(w, color, icon, message),
 	)
 
 	return err
+}
+
+func formatColored(
+	w io.Writer,
+	color Color,
+	icon string,
+	message string,
+) string {
+	if supportsColor(w) {
+		message = string(color) + message + string(Reset)
+	}
+
+	if icon == "" {
+		return message
+	}
+
+	return icon + " " + message
 }
 
 func supportsColor(w io.Writer) bool {

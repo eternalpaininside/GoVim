@@ -8,8 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"CI_TOOLS/internal/executor"
-
+	"github.com/etenralpaininside/GoVim/tools/runner/executor"
 	"golang.org/x/term"
 )
 
@@ -64,7 +63,6 @@ func NewRenderer(w io.Writer) *Renderer {
 		}
 	}
 
-	// На слишком узком терминале используем обычный вывод.
 	if r.width < 40 {
 		r.interactive = false
 	}
@@ -262,7 +260,23 @@ func (r *Renderer) loop(
 	}
 }
 
+func (r *Renderer) updateWidth() {
+	file, ok := r.writer.(*os.File)
+	if !ok {
+		return
+	}
+
+	width, _, err := term.GetSize(int(file.Fd()))
+	if err != nil || width <= 0 {
+		return
+	}
+
+	r.width = min(width, maxWidth)
+}
+
 func (r *Renderer) renderLocked() {
+	r.updateWidth()
+
 	var buffer strings.Builder
 
 	if r.lines > 0 {
@@ -275,7 +289,37 @@ func (r *Renderer) renderLocked() {
 
 	for _, task := range r.tasks {
 		buffer.WriteString("\r\033[2K")
-		buffer.WriteString(r.formatTask(task))
+
+		var color Color
+
+		switch {
+		case task.running:
+			color = Cyan
+
+		case task.status == executor.Success:
+			color = Green
+
+		case task.status == executor.Failed,
+			task.status == executor.ExecutionError:
+			color = Red
+
+		case task.status == executor.Cancelled,
+			task.status == executor.TimedOut:
+			color = Yellow
+
+		default:
+			color = Reset
+		}
+
+		buffer.WriteString(
+			formatColored(
+				r.writer,
+				color,
+				"",
+				r.formatTask(task),
+			),
+		)
+
 		buffer.WriteByte('\n')
 	}
 

@@ -1,4 +1,4 @@
-module CI_TOOLS
+module github.com/etenralpaininside/GoVim/tools
 
 go 1.27.5
 
